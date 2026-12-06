@@ -13,7 +13,7 @@ Python 3.10+ requis.
 | Besoin | Commande |
 |---|---|
 | Interface graphique | `python main.py --gui` |
-| Interface + scan immédiat | `python main.py --gui --scan --folder "C:\Users\HvKDMK11\Documents"` |
+| Interface + scan immédiat | `python main.py --gui --scan --folder "%USERPROFILE%\Documents"` |
 | Interface sans console | `pythonw shadowscan_app.py` |
 | Ligne de commande (rapports CSV/JSON) | `python main.py --folder <dossier> --output <dossier de rapports>` |
 
