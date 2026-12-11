@@ -930,6 +930,12 @@ class ShadowScanApp(ctk.CTk):
                               "(projets, albums…) pour les ranger à la racine choisie.\n\nContinuer ?"):
             return
         url = self.org_url_var.get().strip() or organizer.DEFAULT_URL
+        if use_ai and not organizer.is_local_url(url):
+            messagebox.showerror(
+                "SHADOWSCAN",
+                "L'URL d'Ollama doit rester locale (localhost ou 127.0.0.1).\n"
+                "Les noms de fichiers ne doivent pas quitter la machine.")
+            return
         self.org_root = root.resolve()
         self.org_busy = True
         self.org_stop.clear()
@@ -1070,7 +1076,10 @@ class ShadowScanApp(ctk.CTk):
         state, root = self.org_state, self.org_root
         journal_dir = Path(self.output_var.get()).expanduser().resolve() / "journals"
         self.org_apply_btn.configure(state="disabled")
-        self.org_gen_btn.configure(state="disabled")
+        # Le bouton « Générer le plan » devient le bouton d'annulation du rangement
+        # (toggle_plan pose org_stop quand org_busy est vrai).
+        self.org_gen_btn.configure(text="Annuler", state="normal", fg_color=col("danger"),
+                                   hover_color=col("danger_h"))
         self.org_status.configure(text="Déplacement en cours…", text_color=col("muted"))
 
         def on_progress(done, total):
@@ -1078,7 +1087,8 @@ class ShadowScanApp(ctk.CTk):
 
         def worker():
             try:
-                state["result"] = ("ok", organizer.apply_moves(root, self.org_moves, journal_dir, None, on_progress))
+                state["result"] = ("ok", organizer.apply_moves(root, self.org_moves, journal_dir,
+                                                               self.org_stop, on_progress))
             except Exception as exc:  # noqa: BLE001
                 state["result"] = ("err", str(exc))
 
@@ -1092,7 +1102,8 @@ class ShadowScanApp(ctk.CTk):
             self.after(150, self._poll_apply)
             return
         self.org_busy = False
-        self.org_gen_btn.configure(state="normal")
+        self.org_gen_btn.configure(text="Générer le plan", state="normal", fg_color=col("accent"),
+                                   hover_color=col("accent_h"))
         if st["result"][0] == "err":
             self.org_status.configure(text="Échec du rangement.", text_color=col("danger"))
             messagebox.showerror("SHADOWSCAN", st["result"][1])

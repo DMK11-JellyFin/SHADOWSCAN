@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -20,7 +21,10 @@ JOURNAL_PREFIX = "move_journal_"
 
 # Dossiers de projets / environnements : on n'y touche jamais.
 PROTECTED_DIRS = {".git", ".svn", ".hg", "node_modules", "__pycache__", "venv", ".venv", "site-packages",
-                  ".idea", ".vscode", "$recycle.bin", "system volume information"}
+                  ".idea", ".vscode", "$recycle.bin", "system volume information",
+                  # Dossiers de profil Windows : un rangement récursif depuis le dossier
+                  # utilisateur ne doit jamais y descendre (caches, données d'applications…).
+                  "appdata", "application data", "local settings"}
 SKIP_NAMES = {"desktop.ini", "thumbs.db", ".ds_store"}
 SKIP_PREFIXES = ("ntuser", "~$")
 PARTIAL_EXT = {".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload"}
@@ -134,6 +138,29 @@ def unique_path(directory: Path, name: str, reserved: set | None = None) -> Path
 
 
 # ---------- Ollama ----------
+def is_local_url(url: str) -> bool:
+    """Vrai si l'URL pointe vers la machine locale (localhost, 127.x, ::1).
+
+    La promesse de SHADOWSCAN est que l'IA ne voit que les noms de fichiers et
+    uniquement en local : une URL distante enverrait ces noms hors de la machine.
+    """
+    try:
+        host = (urllib.parse.urlparse(url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    if host in {"localhost", "0.0.0.0", "::1"}:
+        return True
+    return host.startswith("127.")
+
+
+def _require_local_url(url: str) -> None:
+    if not is_local_url(url):
+        raise ValueError(
+            "L'URL d'Ollama doit rester locale (localhost ou 127.0.0.1) : "
+            "les noms de fichiers ne doivent pas quitter la machine."
+        )
+
+
 def _http_json(url: str, payload: dict | None, timeout: float):
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
@@ -143,6 +170,7 @@ def _http_json(url: str, payload: dict | None, timeout: float):
 
 def list_models(base_url: str = DEFAULT_URL, timeout: float = 3.0) -> list[str]:
     """Noms des modèles installés dans Ollama. Lève OSError / ValueError si Ollama est injoignable."""
+    _require_local_url(base_url)
     data = _http_json(base_url.rstrip("/") + "/api/tags", None, timeout)
     return sorted(m["name"] for m in data.get("models", []))
 
@@ -185,6 +213,7 @@ def _parse_moves(content: str) -> dict[int, str]:
 def ai_assign(records: list[dict], defaults: dict[str, str], model: str, base_url: str = DEFAULT_URL,
               stop_event=None, progress=None, batch_size: int = 20, timeout: float = 240.0):
     """Demande à Ollama un dossier par fichier. Renvoie ({path: dossier}, [avertissements])."""
+    _require_local_url(base_url)
     assigned: dict[str, str] = {}
     warnings: list[str] = []
     used: dict[str, str] = {}  # minuscule -> forme canonique, pour des noms de dossiers cohérents
@@ -260,13 +289,33 @@ def _write_journal(path: Path, journal: dict) -> None:
     os.replace(tmp, path)
 
 
+def _new_journal_path(journal_dir: Path) -> Path:
+    """Chemin de journal unique (microsecondes + compteur) : deux rangements
+    dans la même seconde ne doivent jamais partager — donc écraser — un journal."""
+    stem = f"{JOURNAL_PREFIX}{datetime.now():%Y%m%d_%H%M%S_%f}"
+    candidate = journal_dir / f"{stem}.json"
+    n = 1
+    while candidate.exists():
+        candidate = journal_dir / f"{stem}_{n}.json"
+        n += 1
+    return candidate
+
+
 def apply_moves(root: Path, moves: list[dict], journal_dir: Path, stop_event=None, progress=None) -> dict:
-    """Déplace les fichiers cochés. Ne supprime ni n'écrase rien. Écrit un journal pour l'annulation."""
+    """Déplace les fichiers cochés. Ne supprime ni n'écrase rien. Écrit un journal pour l'annulation.
+
+    Sécurité du journal : il est écrit sur le disque AVANT le premier déplacement
+    puis après chaque déplacement réussi. Un plantage ou une coupure de courant
+    en cours de rangement laisse donc toujours un journal exploitable pour annuler
+    ce qui a déjà été déplacé. La source doit aussi se trouver dans le dossier
+    choisi, comme la destination.
+    """
     root = root.resolve()
     journal_dir.mkdir(parents=True, exist_ok=True)
-    jpath = journal_dir / f"{JOURNAL_PREFIX}{datetime.now():%Y%m%d_%H%M%S}.json"
+    jpath = _new_journal_path(journal_dir)
     journal = {"version": 1, "root": str(root), "created_at": datetime.now().isoformat(timespec="seconds"),
                "moves": [], "created_dirs": [], "undone": False}
+    _write_journal(jpath, journal)
     skipped, reserved = [], set()
     todo = [m for m in moves if m.get("checked")]
     try:
@@ -283,6 +332,9 @@ def apply_moves(root: Path, moves: list[dict], journal_dir: Path, stop_event=Non
                     raise OSError("destination hors du dossier choisi")
                 if src.is_symlink() or not src.is_file():
                     raise OSError("fichier introuvable")
+                src_resolved = src.resolve()
+                if src_resolved != root and root not in src_resolved.parents:
+                    raise OSError("fichier hors du dossier choisi")
                 for d in reversed([dest_dir, *dest_dir.parents][: len(dest_dir.parts) - len(root.parts)]):
                     if not d.exists():
                         d.mkdir()
@@ -290,12 +342,11 @@ def apply_moves(root: Path, moves: list[dict], journal_dir: Path, stop_event=Non
                 dest = unique_path(dest_dir, src.name, reserved)
                 shutil.move(str(src), str(dest))
                 journal["moves"].append({"from": str(src), "to": str(dest)})
+                _write_journal(jpath, journal)
             except OSError as exc:
                 skipped.append((str(src), str(exc)))
             if progress:
                 progress(i, len(todo))
-            if i % 25 == 0:
-                _write_journal(jpath, journal)
     finally:
         _write_journal(jpath, journal)
     return {"moved": len(journal["moves"]), "skipped": skipped, "journal": str(jpath),

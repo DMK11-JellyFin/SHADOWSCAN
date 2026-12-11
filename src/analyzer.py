@@ -27,7 +27,8 @@ def analyze_files(records):
         category_sizes[record["category"]] += size
 
         digest = record.get("sha256")
-        if digest:
+        # Les fichiers vides partagent tous le même hash : les grouper n'apprend rien.
+        if digest and size > 0:
             duplicate_index[digest].append(record["path"])
 
         if is_suspicious_filename(record["name"]):

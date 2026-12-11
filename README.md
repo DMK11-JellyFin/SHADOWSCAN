@@ -64,3 +64,4 @@ Garanties :
     src/reporter.py      export des rapports
     src/gui.py           interface (CustomTkinter)
     src/organizer.py     plan de rangement, Ollama, application et annulation
+    CHANGELOG.md         historique des versions
