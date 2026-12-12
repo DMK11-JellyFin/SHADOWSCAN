@@ -11,7 +11,7 @@ import time
 import tkinter as tk
 from collections import defaultdict
 from pathlib import Path
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import customtkinter as ctk
 
@@ -27,6 +27,7 @@ CAT_LABELS = {"Documents": "Documents", "Images": "Images", "Videos": "Vidéos",
               "Archives": "Archives", "Executables": "Exécutables", "Code": "Code",
               "Spreadsheets": "Tableurs", "Other": "Autres"}
 DONUT_COLORS = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#b07aa1", "#9c755f", "#bab0ac"]
+SPINNER = "⠋⠙⠚⠞⠖⠦⠴⠲⠳⠏"  # animation discrète pendant les tâches de fond
 
 # (clair, sombre)
 PAL = {
@@ -198,11 +199,12 @@ class TablePage(ctk.CTkFrame):
         self.tree.delete(*self.tree.get_children())
         self.row_data = {}
 
-    def add(self, values, data=None):
+    def add(self, values, data=None, tags=()):
         n = len(self.tree.get_children(""))
-        iid = self.tree.insert("", "end", values=values, tags=("odd" if n % 2 else "even",))
+        iid = self.tree.insert("", "end", values=values, tags=("odd" if n % 2 else "even", *tags))
         if data is not None:
             self.row_data[iid] = data
+        return iid
 
     def finish(self, empty_text=None):
         if self.tree.get_children(""):
@@ -251,9 +253,72 @@ class TablePage(ctk.CTkFrame):
 
         rows.sort(key=key, reverse=reverse)
         for i, (_, k) in enumerate(rows):
+            extra = [t for t in self.tree.item(k, "tags") if t not in ("odd", "even")]
             self.tree.move(k, "", i)
-            self.tree.item(k, tags=("odd" if i % 2 else "even",))
+            self.tree.item(k, tags=("odd" if i % 2 else "even", *extra))
         self._sort_state[col_id] = not reverse
+
+
+class FolderDialog(ctk.CTkToplevel):
+    """Popup « Changer le dossier » dans le thème de l'app.
+
+    Remplace tkinter.simpledialog (fenêtre blanche, hors thème).
+    Entrée = valider, Échap = annuler. Le nom est validé dans la popup.
+    ``result`` vaut le dossier nettoyé, ou None si annulé.
+    """
+
+    def __init__(self, parent, current: str, count: int):
+        super().__init__(parent)
+        self.title("Changer le dossier")
+        self.resizable(False, False)
+        self.result = None
+        w, h = 430, 215
+        try:
+            px, py = parent.winfo_rootx(), parent.winfo_rooty()
+            pw, ph = parent.winfo_width(), parent.winfo_height()
+            x, y = px + max((pw - w) // 2, 0), py + max((ph - h) // 2, 0)
+        except tk.TclError:
+            x, y = 100, 100
+        self.geometry(f"{w}x{h}+{x}+{y}")
+        self.configure(fg_color=cur("card"))
+        self.transient(parent)
+        self.grab_set()
+
+        ctk.CTkLabel(self, text="Changer le dossier", font=ctk.CTkFont(size=15, weight="bold")
+                     ).pack(anchor="w", padx=20, pady=(18, 2))
+        ctk.CTkLabel(self, text=f"{count} fichier(s) sélectionné(s)", text_color=col("muted")
+                     ).pack(anchor="w", padx=20)
+        self.var = tk.StringVar(value=current)
+        entry = ctk.CTkEntry(self, textvariable=self.var, height=36, corner_radius=5,
+                             placeholder_text="Nouveau dossier (ex. Cours/Réseaux)")
+        entry.pack(fill="x", padx=20, pady=(14, 4))
+        entry.focus_set()
+        entry.select_range(0, "end")
+        self.error = ctk.CTkLabel(self, text="", text_color=col("danger"), font=ctk.CTkFont(size=12))
+        self.error.pack(anchor="w", padx=20)
+        row = ctk.CTkFrame(self, fg_color="transparent")
+        row.pack(fill="x", padx=20, pady=(10, 0))
+        ctk.CTkButton(row, text="Annuler", width=100, height=34, corner_radius=5, fg_color=col("card2"),
+                      hover_color=col("border"), text_color=col("text"), command=self._cancel
+                      ).pack(side="right")
+        ctk.CTkButton(row, text="Valider", width=100, height=34, corner_radius=5, fg_color=col("accent"),
+                      hover_color=col("accent_h"), command=self._ok
+                      ).pack(side="right", padx=(0, 8))
+        self.bind("<Return>", lambda _e: self._ok())
+        self.bind("<Escape>", lambda _e: self._cancel())
+        self.protocol("WM_DELETE_WINDOW", self._cancel)
+
+    def _ok(self):
+        folder = organizer.sanitize_folder(self.var.get())
+        if not folder:
+            self.error.configure(text="Nom de dossier invalide.")
+            return
+        self.result = folder
+        self.destroy()
+
+    def _cancel(self):
+        self.result = None
+        self.destroy()
 
 
 # ---------- Application ----------
@@ -292,6 +357,7 @@ class ShadowScanApp(ctk.CTk):
         self.org_stop = threading.Event()
         self.org_busy = False
         self._models_loaded = False
+        self._spin_idx = 0
 
         self._style_tree()
         self._build_layout()
@@ -335,6 +401,10 @@ class ShadowScanApp(ctk.CTk):
             page.tree.tag_configure("even", background=cur("card"))
             alt = "#30333a" if ctk.get_appearance_mode() == "Dark" else "#f6f6f6"
             page.tree.tag_configure("odd", background=alt)
+            # Couleur de la source dans le tableau de rangement (ligne entière).
+            page.tree.tag_configure("src-IA", foreground=cur("accent_h"))
+            page.tree.tag_configure("src-Règle", foreground=cur("muted"))
+            page.tree.tag_configure("src-Manuel", foreground=cur("ok"))
 
     # --- layout ---
     def _build_layout(self):
@@ -868,6 +938,10 @@ class ShadowScanApp(ctk.CTk):
         p.tree.bind("<Button-1>", self._org_click)
         p.tree.bind("<Double-1>", self._org_double_click)
 
+    def _spin(self):
+        self._spin_idx = (self._spin_idx + 1) % len(SPINNER)
+        return SPINNER[self._spin_idx]
+
     def refresh_models(self):
         url = self.org_url_var.get().strip() or organizer.DEFAULT_URL
         self._models_loaded = True
@@ -966,13 +1040,16 @@ class ShadowScanApp(ctk.CTk):
     def _poll_plan(self):
         st = self.org_state
         if st["result"] is None:
+            spin = self._spin()
             if st["total"] and st["done"]:
                 if str(self.org_progress.cget("mode")) != "determinate":
                     self.org_progress.stop()
                     self.org_progress.configure(mode="determinate")
                 self.org_progress.set(st["done"] / st["total"])
-                self.org_status.configure(text=f"L'IA analyse les noms : {st['done']} / {st['total']}",
+                self.org_status.configure(text=f"{spin} L'IA analyse les noms : {st['done']} / {st['total']}",
                                           text_color=col("muted"))
+            else:
+                self.org_status.configure(text=f"{spin} Lecture du dossier…", text_color=col("muted"))
             self.after(150, self._poll_plan)
             return
         self.org_progress.stop()
@@ -1002,7 +1079,7 @@ class ShadowScanApp(ctk.CTk):
         p.clear()
         for m in self.org_moves:
             p.add(("✓" if m["checked"] else "", m["name"], format_size(m["size"]), m["folder"], m["source"],
-                   m["src"]), data=m)
+                   m["src"]), data=m, tags=(f"src-{m['source']}",))
         p.finish("Rien à ranger : tout est déjà à sa place." if self.org_root else None)
         self._org_update_summary()
 
@@ -1016,8 +1093,11 @@ class ShadowScanApp(ctk.CTk):
 
     def _org_set_row(self, iid):
         m = self.org_page.row_data[iid]
-        self.org_page.tree.item(iid, values=("✓" if m["checked"] else "", m["name"], format_size(m["size"]),
-                                             m["folder"], m["source"], m["src"]))
+        tree = self.org_page.tree
+        parity = "odd" if tree.index(iid) % 2 else "even"
+        tree.item(iid, values=("✓" if m["checked"] else "", m["name"], format_size(m["size"]),
+                               m["folder"], m["source"], m["src"]),
+                  tags=(parity, f"src-{m['source']}"))
 
     def _org_set_all(self, value):
         for iid in self.org_page.tree.get_children(""):
@@ -1048,17 +1128,20 @@ class ShadowScanApp(ctk.CTk):
         if not sel:
             self.toast("Sélectionne d'abord des lignes")
             return
-        answer = simpledialog.askstring("Changer le dossier", "Nouveau dossier (ex. Cours/Réseaux) :", parent=self)
-        if answer is None:
+        rows = [self.org_page.row_data[i] for i in sel if i in self.org_page.row_data]
+        if not rows:
             return
-        folder = organizer.sanitize_folder(answer)
-        if not folder:
-            messagebox.showerror("SHADOWSCAN", "Nom de dossier invalide.")
+        folders = {m["folder"] for m in rows}
+        current = folders.pop() if len(folders) == 1 else ""
+        dlg = FolderDialog(self, current, len(rows))
+        self.wait_window(dlg)
+        if dlg.result is None:
             return
+        for m in rows:
+            m["folder"], m["source"], m["checked"] = dlg.result, "Manuel", True
         for iid in sel:
-            m = self.org_page.row_data[iid]
-            m["folder"], m["source"], m["checked"] = folder, "Manuel", True
-            self._org_set_row(iid)
+            if iid in self.org_page.row_data:
+                self._org_set_row(iid)
         self._org_update_summary()
 
     def apply_plan(self):
@@ -1099,6 +1182,9 @@ class ShadowScanApp(ctk.CTk):
         st = self.org_state
         if st["result"] is None:
             self.org_progress.set(st["done"] / max(1, st["total"]))
+            self.org_status.configure(
+                text=f"{self._spin()} Déplacement en cours… {st['done']} / {st['total']}",
+                text_color=col("muted"))
             self.after(150, self._poll_apply)
             return
         self.org_busy = False

@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.1] — 2026-12-12 — « interface vivante »
+
+### Popup et tableau de rangement
+- La popup « Changer le dossier » n'est plus la fenêtre blanche de tkinter :
+  c'est une vraie fenêtre CustomTkinter dans le thème de l'app (sombre/clair),
+  centrée sur la fenêtre, avec le nombre de fichiers sélectionnés, le dossier
+  actuel pré-rempli, la validation du nom dans la popup (plus de message
+  d'erreur séparé), Entrée pour valider, Échap pour annuler.
+- La colonne Source colore la ligne entière : bleu pour l'IA, gris pour les
+  règles, vert pour le choix manuel. Le tri du tableau conserve les couleurs.
+- Pendant la génération du plan et le déplacement, le statut affiche un
+  indicateur animé (⠋⠙⠚…) avec le compteur en direct, au lieu d'un texte fixe.
+
 ## [1.1.0] — 2026-12-11 — « confiance »
 
 ### Sécurité du rangement
