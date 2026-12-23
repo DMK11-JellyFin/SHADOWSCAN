@@ -18,9 +18,16 @@ def main():
                         help="Skip SHA-256 hashing; duplicate detection will be unavailable.")
     parser.add_argument("--gui", action="store_true",
                         help="Launch the graphical interface (read-only, no file deletion).")
+    parser.add_argument("--web", action="store_true",
+                        help="Launch « le registre », the new web interface (pywebview).")
     parser.add_argument("--scan", action="store_true",
-                        help="With --gui: start scanning immediately.")
+                        help="With --gui/--web: start scanning immediately.")
     args = parser.parse_args()
+
+    if args.web:
+        from src.webapi import launch_web
+        raise SystemExit(launch_web(args.folder, args.output,
+                                    calculate_hash=not args.no_hash, autoscan=args.scan))
 
     if args.gui:
         from src.gui import launch_gui

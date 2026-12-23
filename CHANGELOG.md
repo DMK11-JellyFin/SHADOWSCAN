@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.0] — 2026-12-23 — « le registre » (à côté)
+
+### Nouvelle interface, en évaluation
+- Seconde interface, concept et maquette de Claude (claude.ai) : une feuille de
+  registre unique — chaque fichier a sa ligne, son constat (doublon, nom
+  trompeur, illisible) et sa destination proposée. Vues « tel qu'il est / après
+  rangement / par doublons / par taille », filtre touche `/`, flèches + Espace.
+- Fenêtre pywebview (`python main.py --web`), aucun serveur, polices embarquées,
+  mode sombre bleu nuit / mode clair papier de registre.
+- Même logique testée derrière (scan, plan règles/Ollama, application journalisée,
+  annulation, rapports) ; un nom trompeur n'est jamais proposé au déplacement
+  d'office. L'interface CustomTkinter reste inchangée (`--gui`) le temps de comparer.
+- 7 tests sur le pont Python (33 au total).
+
 ## [1.1.4] — 2026-12-23 — « popups dans le thème »
 
 ### Interface

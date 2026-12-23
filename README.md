@@ -15,7 +15,24 @@ Python 3.10+ requis.
 | Interface graphique | `python main.py --gui` |
 | Interface + scan immédiat | `python main.py --gui --scan --folder "%USERPROFILE%\Documents"` |
 | Interface sans console | `pythonw shadowscan_app.py` |
+| Nouvelle interface « le registre » | `python main.py --web` (voir ci-dessous) |
 | Ligne de commande (rapports CSV/JSON) | `python main.py --folder <dossier> --output <dossier de rapports>` |
+
+## Nouvelle interface « le registre » (en évaluation)
+
+Une seconde interface, concept et maquette de Claude (claude.ai) : une seule feuille
+de registre où chaque fichier a sa ligne, son constat (doublon, nom trompeur,
+illisible) et sa destination proposée. Analyse et rangement vivent dans la même
+surface ; vues « tel qu'il est / après rangement / par doublons / par taille »,
+filtre avec la touche `/`, navigation aux flèches.
+
+Elle tourne dans une fenêtre pywebview (aucun serveur, aucune donnée ne quitte la
+machine) et réutilise exactement la même logique que l'interface classique, qui
+reste disponible avec `--gui` le temps de comparer.
+
+Installation : `pip install pywebview` sous Windows, `pip install "pywebview[qt]"`
+sous Fedora. Lancement : `python main.py --web` (ajouter `--scan` pour scanner
+immédiatement, `--folder <dossier>` pour choisir le dossier de départ).
 
 Options de la CLI : `--no-hash` désactive le SHA-256 (donc la détection de doublons).
 
@@ -63,5 +80,7 @@ Garanties :
     src/analyzer.py      doublons et noms suspects
     src/reporter.py      export des rapports
     src/gui.py           interface (CustomTkinter)
+    src/webapi.py        pont Python de l'interface « le registre » (pywebview)
+    src/webui/           page du registre (HTML/CSS/JS, polices embarquées)
     src/organizer.py     plan de rangement, Ollama, application et annulation
     CHANGELOG.md         historique des versions
