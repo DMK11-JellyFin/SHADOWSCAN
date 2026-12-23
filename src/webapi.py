@@ -46,7 +46,7 @@ class RegistreApi:
         self.calculate_hash = calculate_hash
         self.url = organizer.DEFAULT_URL
         self.recursive = False
-        self.window = None
+        self._window = None
         self.root: Path | None = None
         self.records: list[dict] = []
         self.errors: list[dict] = []
@@ -58,10 +58,10 @@ class RegistreApi:
 
     # --- rappels vers la page ---
     def _emit(self, fn: str, payload) -> None:
-        if self.window is None:
+        if self._window is None:
             return
         try:
-            self.window.evaluate_js(f"window.{fn}({json.dumps(payload, ensure_ascii=False)})")
+            self._window.evaluate_js(f"window.{fn}({json.dumps(payload, ensure_ascii=False)})")
         except Exception:  # noqa: BLE001 - fenêtre fermée pendant une tâche
             pass
 
@@ -82,20 +82,20 @@ class RegistreApi:
         return self.initial()
 
     def choose_folder(self):
-        if self.window is None:
+        if self._window is None:
             return None
         import webview
-        result = self.window.create_file_dialog(webview.FOLDER_DIALOG, directory=self.folder)
+        result = self._window.create_file_dialog(webview.FOLDER_DIALOG, directory=self.folder)
         if result:
             self.folder = result[0]
             return self.folder
         return None
 
     def choose_output(self):
-        if self.window is None:
+        if self._window is None:
             return None
         import webview
-        result = self.window.create_file_dialog(webview.FOLDER_DIALOG, directory=self.output)
+        result = self._window.create_file_dialog(webview.FOLDER_DIALOG, directory=self.output)
         if result:
             self.output = result[0]
             return self.output
@@ -321,7 +321,7 @@ def launch_web(folder, output, calculate_hash=True, autoscan=False):
     api = RegistreApi(folder, output, calculate_hash)
     window = webview.create_window("SHADOWSCAN — le registre", html=html, js_api=api,
                                    width=1280, height=800, min_size=(900, 600))
-    api.window = window
+    api._window = window
     if autoscan:
         def _autoscan():
             try:
