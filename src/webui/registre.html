@@ -87,7 +87,7 @@ select{font:600 14px Cond,system-ui,sans-serif;color:var(--ink);background:var(-
 <div class="tools">
 <span class="cond">Afficher :</span>
 <button data-v="now">actuel</button><button data-v="after">après rangement</button><button data-v="dup">doublons</button><button data-v="size">taille</button>
-<span class="sp"></span><span class="cond">Proposer les dossiers avec :</span><button id="rules" aria-pressed="true">Règles simples</button><button id="llm" aria-pressed="false">IA locale (Ollama)</button><select id="model" hidden aria-label="Modèle Ollama"></select><span class="soft" id="ollama-state"></span><input id="q" placeholder="Filtrer (touche /)" aria-label="Filtrer par nom">
+<span class="sp"></span><span class="cond">Proposer avec :</span><button id="rules" aria-pressed="true">Règles simples</button><button id="llm" aria-pressed="false">IA locale (Ollama)</button><select id="model" hidden aria-label="Modèle Ollama"></select><span class="soft" id="ollama-state"></span><input id="q" placeholder="Filtrer (touche /)" aria-label="Filtrer par nom">
 </div>
 <table><colgroup><col style="width:38px"><col><col style="width:88px"><col style="width:92px"><col style="width:27%"><col style="width:72px"></colgroup>
 <thead><tr><th></th><th>Fichier</th><th class="num">Taille</th><th>Constat</th><th>Destination proposée</th><th></th></tr></thead>
@@ -279,7 +279,7 @@ async function checkOllama(){
  if(!api())return null;
  const r=await api().models();
  const el=$('#ollama-state');
- if(el)el.textContent=r.models.length?`Ollama disponible (${r.models[0]})`:'Ollama injoignable';
+ if(el)el.textContent=r.models.length?`Ollama prêt (${r.models[0]})`:'Ollama injoignable';
  return r;
 }
 const planToggle=async llm=>{
