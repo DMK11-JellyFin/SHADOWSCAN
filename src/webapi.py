@@ -121,11 +121,12 @@ class RegistreApi:
     def _scan_worker(self, root: Path):
         try:
             payload = self._scan_sync(root, progress=True)
-            self._emit("__scanDone", payload)
         except Exception as exc:  # noqa: BLE001
-            self._emit("__scanDone", {"error": str(exc)})
-        finally:
-            self._busy = False
+            payload = {"error": str(exc)}
+        # Libérer avant d'émettre : la page enchaîne aussitôt (scan -> plan),
+        # sinon elle reçoit « une tâche est déjà en cours ».
+        self._busy = False
+        self._emit("__scanDone", payload)
 
     def _scan_sync(self, root: Path, progress=False):
         self.root = root.resolve()
@@ -209,11 +210,12 @@ class RegistreApi:
     def _plan_worker(self, source, model):
         try:
             payload = self._plan_sync(source, model, progress=True)
-            self._emit("__planDone", payload)
         except Exception as exc:  # noqa: BLE001
-            self._emit("__planDone", {"error": str(exc)})
-        finally:
-            self._busy = False
+            payload = {"error": str(exc)}
+        # Libérer avant d'émettre : la page enchaîne aussitôt (scan -> plan),
+        # sinon elle reçoit « une tâche est déjà en cours ».
+        self._busy = False
+        self._emit("__planDone", payload)
 
     def _plan_sync(self, source="rules", model="", progress=False):
         out = Path(self.output).expanduser()
@@ -253,11 +255,12 @@ class RegistreApi:
     def _apply_worker(self, moves):
         try:
             payload = self._apply_sync(moves)
-            self._emit("__applyDone", payload)
         except Exception as exc:  # noqa: BLE001
-            self._emit("__applyDone", {"error": str(exc)})
-        finally:
-            self._busy = False
+            payload = {"error": str(exc)}
+        # Libérer avant d'émettre : la page enchaîne aussitôt (scan -> plan),
+        # sinon elle reçoit « une tâche est déjà en cours ».
+        self._busy = False
+        self._emit("__applyDone", payload)
 
     def _apply_sync(self, moves):
         todo = [{"src": m["path"], "folder": m["dest"], "checked": True}

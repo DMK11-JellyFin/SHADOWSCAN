@@ -87,6 +87,16 @@ class RegistreApiTest(unittest.TestCase):
         self.api.url = "http://192.168.1.50:11434"
         self.assertIn("error", self.api.plan("llm", model="lfm3:1.7b"))
 
+    def test_busy_released_before_emit(self):
+        # La page enchaîne scan -> plan dès __scanDone : _busy doit déjà
+        # être libéré quand l'émission part, sinon le plan est refusé.
+        seen = {}
+        self.api._emit = lambda fn, payload: seen.update(fn=fn, busy=self.api._busy)
+        self.api._busy = True
+        self.api._scan_worker(self.root)
+        self.assertEqual(seen["fn"], "__scanDone")
+        self.assertFalse(seen["busy"])
+
     def test_initial_and_settings(self):
         init = self.api.initial()
         self.assertEqual(init["folder"], str(self.root))
