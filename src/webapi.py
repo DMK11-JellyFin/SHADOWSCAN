@@ -22,6 +22,101 @@ CAT_LABELS = {"Documents": "Documents", "Images": "Images", "Videos": "Vidéos",
               "Spreadsheets": "Tableurs", "Other": "Autres"}
 
 
+def _rgb_to_hex(value: str) -> str | None:
+    try:
+        r, g, b = (int(x) for x in value.split(",")[:3])
+        return f"#{r:02x}{g:02x}{b:02x}"
+    except (ValueError, AttributeError):
+        return None
+
+
+def _luminance(hex_color: str) -> float:
+    r, g, b = (int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def detect_system() -> dict:
+    """Thème et couleurs du système : {theme, accent, desk} (None si inconnu).
+
+    KDE : ~/.config/kdeglobals ; GNOME : gsettings ; Windows : registre.
+    Sert au mode « automatique » et à fondre l'interface dans le décor.
+    """
+    out = {"theme": None, "accent": None, "desk": None}
+    if sys.platform.startswith("win"):
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+                out["theme"] = "light" if winreg.QueryValueEx(key, "AppsUseLightTheme")[0] else "dark"
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM") as key:
+                abgr = winreg.QueryValueEx(key, "AccentColor")[0]
+                out["accent"] = f"#{abgr & 0xFF:02x}{(abgr >> 8) & 0xFF:02x}{(abgr >> 16) & 0xFF:02x}"
+        except OSError:
+            pass
+        return out
+    kde = Path.home() / ".config" / "kdeglobals"
+    if kde.is_file():
+        try:
+            section, values = "", {}
+            for line in kde.read_text(encoding="utf-8", errors="ignore").splitlines():
+                line = line.strip()
+                if line.startswith("["):
+                    section = line.strip("[]")
+                elif "=" in line and section in ("Colors:Window", "Colors:Selection", "General"):
+                    k, v = line.split("=", 1)
+                    values[(section, k.strip())] = v.strip()
+            out["desk"] = _rgb_to_hex(values.get(("Colors:Window", "BackgroundNormal"), ""))
+            out["accent"] = (_rgb_to_hex(values.get(("General", "AccentColor"), ""))
+                             or _rgb_to_hex(values.get(("Colors:Selection", "BackgroundNormal"), "")))
+            if out["desk"]:
+                out["theme"] = "dark" if _luminance(out["desk"]) < 0.35 else "light"
+            elif "dark" in values.get(("General", "ColorScheme"), "").lower():
+                out["theme"] = "dark"
+            return out
+        except OSError:
+            pass
+    try:
+        scheme = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
+                                capture_output=True, text=True, timeout=3).stdout
+        if "dark" in scheme:
+            out["theme"] = "dark"
+        elif "light" in scheme or "default" in scheme:
+            out["theme"] = "light"
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return out
+
+
+def _prefs_path() -> Path:
+    if sys.platform.startswith("win"):
+        base = Path(os.environ.get("APPDATA", Path.home())) / "SHADOWSCAN"
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "shadowscan"
+    return base / "registre.json"
+
+
+def load_prefs() -> dict:
+    prefs = {"theme": "auto", "system_accent": True}
+    try:
+        data = json.loads(_prefs_path().read_text(encoding="utf-8"))
+        if data.get("theme") in ("auto", "light", "dark"):
+            prefs["theme"] = data["theme"]
+        if isinstance(data.get("system_accent"), bool):
+            prefs["system_accent"] = data["system_accent"]
+    except (OSError, ValueError):
+        pass
+    return prefs
+
+
+def save_prefs(prefs: dict) -> None:
+    try:
+        path = _prefs_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(prefs, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _open_in_system(path: Path) -> None:
     if sys.platform.startswith("win"):
         os.startfile(str(path))  # type: ignore[attr-defined]
@@ -68,7 +163,17 @@ class RegistreApi:
     # --- état initial ---
     def initial(self):
         return {"folder": self.folder, "output": self.output, "hash": self.calculate_hash,
-                "url": self.url, "recursive": self.recursive}
+                "url": self.url, "recursive": self.recursive,
+                "prefs": load_prefs(), "system": detect_system()}
+
+    def set_prefs(self, theme=None, system_accent=None):
+        prefs = load_prefs()
+        if theme in ("auto", "light", "dark"):
+            prefs["theme"] = theme
+        if system_accent is not None:
+            prefs["system_accent"] = bool(system_accent)
+        save_prefs(prefs)
+        return prefs
 
     def set_settings(self, url=None, output=None, calculate_hash=None, recursive=None):
         if url:

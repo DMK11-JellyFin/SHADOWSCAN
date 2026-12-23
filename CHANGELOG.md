@@ -21,6 +21,10 @@
   d'Ollama, commandes sans objet désactivées avant résultats, outils du haut
   discrets, vocabulaire « Afficher : actuel / après rangement / doublons /
   taille », contraste des en-têtes renforcé, rendu plafonné à 3 000 lignes.
+- Thème automatique (suit l'ordinateur, option clair/sombre forcé, bouton
+  d'en-tête cyclique, choix mémorisé) et couleur du système : accent KDE/
+  Windows et fond de fenêtre repris pour fondre l'interface dans le décor,
+  désactivable dans les Réglages.
 
 ## [1.1.4] — 2026-12-23 — « popups dans le thème »
 

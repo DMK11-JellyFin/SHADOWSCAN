@@ -79,7 +79,7 @@ select{font:600 14px Cond,system-ui,sans-serif;color:var(--ink);background:var(-
 <h1>SHADOWSCAN</h1>
 <button id="folder"></button><button id="scan">Scanner</button>
 <span class="soft" id="stamp"></span><span class="sp"></span>
-<button id="export" class="quiet">Exporter le rapport</button><button id="journal" class="quiet">Journal</button><button id="settings" class="quiet">Réglages</button><button id="theme" class="quiet">Mode sombre</button>
+<button id="export" class="quiet">Exporter le rapport</button><button id="journal" class="quiet">Journal</button><button id="settings" class="quiet">Réglages</button><button id="theme" class="quiet">Thème : auto</button>
 </header>
 <main>
 <div class="sheet" id="sheet">
@@ -102,11 +102,13 @@ select{font:600 14px Cond,system-ui,sans-serif;color:var(--ink);background:var(-
 <div id="modal"></div>
 <script>
 
+
 // SHADOWSCAN « le registre » — branché sur src/webapi.py via pywebview.
 // Concept et maquette d'origine : Claude (claude.ai), 23 déc. 2026.
 let files=[],errors=[],all=[],HASH={},root='',view='now',cat='',only='',sel=null,
     applied=false,scanned=false,scanning=false,planning=false,lastProgress=null,
-    planSource='rules',model='',settings={folder:'',output:'reports',hash:true,url:'http://localhost:11434',recursive:false};
+    planSource='rules',model='',settings={folder:'',output:'reports',hash:true,url:'http://localhost:11434',recursive:false},
+    prefs={theme:'auto',system_accent:true},system={theme:null,accent:null,desk:null};
 const $=s=>document.querySelector(s);
 const api=()=>window.pywebview&&window.pywebview.api;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -346,16 +348,46 @@ $('#settings').onclick=()=>{
    <label>Dossier des rapports<input id="s-out" value="${esc(settings.output)}"></label>
    <label class="chk"><input type="checkbox" id="s-hash" ${settings.hash?'checked':''}> Calculer SHA-256 (détection des doublons)</label>
    <label class="chk"><input type="checkbox" id="s-rec" ${settings.recursive?'checked':''}> Inclure les sous-dossiers dans le rangement</label>
+   <label>Thème<select id="s-theme" style="display:block;margin-top:4px">
+     <option value="auto" ${prefs.theme==='auto'?'selected':''}>Automatique (suit l'ordinateur)</option>
+     <option value="light" ${prefs.theme==='light'?'selected':''}>Clair</option>
+     <option value="dark" ${prefs.theme==='dark'?'selected':''}>Sombre</option></select></label>
+   <label class="chk"><input type="checkbox" id="s-accent" ${prefs.system_accent?'checked':''}> Prendre la couleur de l'ordinateur (accent et fond)</label>
    <p class="soft">Inclure les sous-dossiers sort les fichiers de leur arborescence pour les ranger à la racine choisie.</p></div>`,
   [['Fermer'],['Enregistrer',null,1]]);
  $('#modal .row:last-child button:last-child').onclick=async()=>{
   const rec=$('#s-rec').checked,changed=rec!==settings.recursive;
+  prefs.theme=$('#s-theme').value;prefs.system_accent=$('#s-accent').checked;savePrefs();
   settings=await api().set_settings($('#s-url').value,$('#s-out').value,$('#s-hash').checked,rec);
   close();stamp('réglages enregistrés');
   if(changed&&scanned)requestPlan();
  };
 };
-$('#theme').onclick=()=>{const d=document.documentElement,n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;$('#theme').textContent=n==='dark'?'Mode clair':'Mode sombre'};
+// --- thème : automatique (système) / clair / sombre + couleur du système ---
+function shade(hex,f){const n=parseInt(hex.slice(1),16);let r=n>>16&255,g=n>>8&255,b=n&255;
+ if(f<1){r*=f;g*=f;b*=f}else{r+=(255-r)*(f-1);g+=(255-g)*(f-1);b+=(255-b)*(f-1)}
+ return '#'+[r,g,b].map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('')}
+function luminance(hex){const n=parseInt(hex.slice(1),16);return (0.2126*(n>>16&255)+0.7152*(n>>8&255)+0.0722*(n&255))/255}
+function applyTheme(){
+ const dark=prefs.theme==='dark'||(prefs.theme==='auto'&&
+   (system.theme?system.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches));
+ document.documentElement.dataset.theme=dark?'dark':'light';
+ $('#theme').textContent='Thème : '+({auto:'auto',light:'clair',dark:'sombre'})[prefs.theme];
+ const root=document.documentElement.style;
+ if(prefs.system_accent&&system.accent){
+  let acc=system.accent;const lum=luminance(acc);
+  if(!dark&&lum>0.5)acc=shade(acc,0.62);       // lisible sur papier clair
+  if(dark&&lum<0.28)acc=shade(acc,1.45);       // lisible sur feuille sombre
+  root.setProperty('--plan',acc);
+ }else root.removeProperty('--plan');
+ if(prefs.system_accent&&system.desk)root.setProperty('--desk',system.desk);
+ else root.removeProperty('--desk');
+}
+async function savePrefs(){if(api())prefs=await api().set_prefs(prefs.theme,prefs.system_accent);applyTheme()}
+$('#theme').onclick=()=>{
+ prefs.theme={auto:'light',light:'dark',dark:'auto'}[prefs.theme];savePrefs();
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(prefs.theme==='auto')applyTheme()});
 document.addEventListener('keydown',e=>{
  if($('#modal').innerHTML){if(e.key==='Escape')$('#modal').innerHTML='';return}
  if(e.target.id==='q'){if(e.key==='Escape'){e.target.value='';e.target.blur();render()}return}
@@ -365,9 +397,12 @@ document.addEventListener('keydown',e=>{
 });
 window.__autoscan=()=>startScan();
 window.addEventListener('pywebviewready',async()=>{
- settings=await api().initial();root='';render();checkOllama();
+ const init=await api().initial();
+ settings=init;prefs=init.prefs||prefs;system=init.system||system;
+ root='';applyTheme();render();checkOllama();
 });
-render();
+applyTheme();render();
+
 
 
 </script>

@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from src import webapi
 from src.webapi import RegistreApi
 
 
@@ -96,6 +97,20 @@ class RegistreApiTest(unittest.TestCase):
         self.api._scan_worker(self.root)
         self.assertEqual(seen["fn"], "__scanDone")
         self.assertFalse(seen["busy"])
+
+    def test_prefs_roundtrip_and_system_shape(self):
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"XDG_CONFIG_HOME": self.tmp.name}):
+            self.assertEqual(webapi.load_prefs(), {"theme": "auto", "system_accent": True})
+            self.api.set_prefs(theme="dark", system_accent=False)
+            self.assertEqual(webapi.load_prefs(), {"theme": "dark", "system_accent": False})
+            # valeur invalide ignorée
+            self.api.set_prefs(theme="nimporte")
+            self.assertEqual(webapi.load_prefs()["theme"], "dark")
+        system = webapi.detect_system()
+        self.assertEqual(set(system), {"theme", "accent", "desk"})
+        self.assertIn(system["theme"], (None, "light", "dark"))
 
     def test_initial_and_settings(self):
         init = self.api.initial()
