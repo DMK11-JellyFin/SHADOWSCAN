@@ -1,5 +1,6 @@
 # Python 3.10+ | SHADOWSCAN unit tests — rangement (organizer)
 import json
+import sys
 import tempfile
 import threading
 import unittest
@@ -77,6 +78,13 @@ class ProtectedTests(unittest.TestCase):
         self.assertIsNotNone(is_protected_root(Path("C:/Windows")))
         self.assertIsNotNone(is_protected_root(Path("C:/Program Files")))
         self.assertIsNone(is_protected_root(Path("C:/Users/dupont/Documents")))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "chemins système Linux")
+    def test_linux_system_roots(self):
+        for path in ("/usr", "/usr/bin", "/etc", "/var/log", "/home", "/root"):
+            self.assertIsNotNone(is_protected_root(Path(path)), path)
+        for path in ("/home/dupont", "/home/dupont/Documents", "/home/dupont/dev"):
+            self.assertIsNone(is_protected_root(Path(path)), path)
 
     def test_appdata_skipped_in_recursive_listing(self):
         with tempfile.TemporaryDirectory() as directory:

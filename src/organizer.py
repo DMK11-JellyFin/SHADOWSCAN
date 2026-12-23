@@ -41,6 +41,9 @@ EXTRA_EXT_FOLDERS = {".pptx": "Présentations", ".ppt": "Présentations", ".odp"
                      ".epub": "Documents", ".md": "Documents"}
 WINDOWS_RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 PROTECTED_ROOT_NAMES = {"windows", "program files", "program files (x86)", "programdata", "appdata", "system32"}
+# Dossiers système Linux (chemins absolus : un dossier « dev » dans le home reste autorisé).
+SYSTEM_ROOT_PATHS = {"/usr", "/etc", "/var", "/bin", "/sbin", "/lib", "/lib64", "/opt",
+                     "/boot", "/root", "/sys", "/proc", "/dev", "/run"}
 
 
 # ---------- Utilitaires purs ----------
@@ -67,6 +70,9 @@ def is_protected_root(root: Path) -> str | None:
     if root.parent == root:
         return "C'est la racine d'un disque."
     if any(part.lower() in PROTECTED_ROOT_NAMES for part in root.parts[1:]):
+        return "C'est un dossier système."
+    posix = root.as_posix()
+    if posix == "/home" or any(posix == p or posix.startswith(p + "/") for p in SYSTEM_ROOT_PATHS):
         return "C'est un dossier système."
     return None
 

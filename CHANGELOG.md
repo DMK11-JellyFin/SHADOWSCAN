@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.2] — 2026-12-23 — « Fedora »
+
+### Linux
+- SHADOWSCAN tourne sous Linux (Fedora…) : interface CustomTkinter, CLI et
+  rangement Ollama inchangés. Seule la fabrication du `.exe`
+  (`build_exe.bat`) reste propre à Windows.
+- Les dossiers système Linux sont désormais refusés comme racine de
+  rangement (`/usr`, `/etc`, `/var`, `/home` lui-même…), comme l'étaient
+  déjà `Windows` et `Program Files`. Un dossier `dev` dans le home reste
+  autorisé. Test dédié ajouté.
+
 ## [1.1.1] — 2026-12-12 — « interface vivante »
 
 ### Popup et tableau de rangement
