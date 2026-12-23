@@ -323,6 +323,11 @@ def launch_web(folder, output, calculate_hash=True, autoscan=False):
                                    width=1280, height=800, min_size=(900, 600))
     api.window = window
     if autoscan:
-        window.events.loaded += lambda: window.evaluate_js("window.__autoscan && window.__autoscan()")
+        def _autoscan():
+            try:
+                window.evaluate_js("window.__autoscan && window.__autoscan()")
+            except Exception:  # noqa: BLE001 - le scan reste lançable à la main
+                pass
+        window.events.loaded += _autoscan
     webview.start()
     return 0

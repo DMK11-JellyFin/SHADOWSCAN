@@ -13,6 +13,8 @@
   annulation, rapports) ; un nom trompeur n'est jamais proposé au déplacement
   d'office. L'interface CustomTkinter reste inchangée (`--gui`) le temps de comparer.
 - 7 tests sur le pont Python (33 au total).
+- Correctif immédiat : la CSP de la maquette bloquait le pont pywebview
+  (`unsafe-eval` manquant) — interface inerte au premier lancement Fedora.
 
 ## [1.1.4] — 2026-12-23 — « popups dans le thème »
 
