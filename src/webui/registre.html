@@ -72,22 +72,22 @@ aside .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
 .box .list{display:flex;flex-direction:column;align-items:stretch;gap:6px}
 .box .list button{text-align:left}
 @media(max-width:900px){main{flex-direction:column;padding:6px}aside{width:auto;max-height:36%}.sheet{padding-left:34px}table{min-width:680px}.ruler{flex-wrap:wrap}.ruler button{width:auto!important;flex:1 1 90px!important}}
-select{font:600 14px Cond,system-ui,sans-serif;color:var(--ink);background:var(--paper);border:1.5px solid var(--ink);border-bottom-width:3px;border-radius:3px;padding:2px 8px;cursor:pointer}.set label{display:block;margin-bottom:10px;font-family:Cond,system-ui,sans-serif;font-weight:600}.set input[type=text],.set input:not([type]){display:block;width:100%;margin-top:4px;font-family:Mono,monospace;font-weight:400}.set label.chk{font-weight:400}.set label.chk input{margin-right:8px}</style>
+select{font:600 14px Cond,system-ui,sans-serif;color:var(--ink);background:var(--paper);border:1.5px solid var(--ink);border-bottom-width:3px;border-radius:3px;padding:2px 8px;cursor:pointer}.set label{display:block;margin-bottom:10px;font-family:Cond,system-ui,sans-serif;font-weight:600}.set input[type=text],.set input:not([type]){display:block;width:100%;margin-top:4px;font-family:Mono,monospace;font-weight:400}.set label.chk{font-weight:400}.set label.chk input{margin-right:8px}button.quiet{font-size:13px;font-weight:400;border-width:1px;border-bottom-width:2px;color:var(--soft);background:transparent}button.quiet:hover{background:var(--band);color:var(--ink)}.sheet{padding-left:34px}.sheet:before{width:20px;background:radial-gradient(circle at 10px 12px,var(--desk) 4px,transparent 4.5px) 0 0/20px 24px}.f{border-bottom:1px solid var(--band)}th{color:var(--ink)}input::placeholder{color:var(--soft);opacity:1}.prog{height:10px;border:1.5px solid var(--ink);margin:12px 0 8px;overflow:hidden;max-width:760px}.prog i{display:block;height:100%;width:22%;background:var(--plan);animation:prog-slide 1.2s ease-in-out infinite alternate}@keyframes prog-slide{from{transform:translateX(0)}to{transform:translateX(355%)}}.scan-now{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px}#scan-big{font-size:17px;padding:9px 22px}.more{color:var(--soft)}</style>
 </head>
 <body>
 <header>
 <h1>SHADOWSCAN</h1>
 <button id="folder"></button><button id="scan">Scanner</button>
 <span class="soft" id="stamp"></span><span class="sp"></span>
-<button id="export">Exporter le rapport</button><button id="journal">Journal</button><button id="settings">Réglages</button><button id="theme">Mode sombre</button>
+<button id="export" class="quiet">Exporter le rapport</button><button id="journal" class="quiet">Journal</button><button id="settings" class="quiet">Réglages</button><button id="theme" class="quiet">Mode sombre</button>
 </header>
 <main>
 <div class="sheet" id="sheet">
 <section class="findings" id="findings"></section>
 <div class="tools">
-<span class="cond">Lire le registre</span>
-<button data-v="now">tel qu'il est</button><button data-v="after">après rangement</button><button data-v="dup">par doublons</button><button data-v="size">par taille</button>
-<span class="sp"></span><input id="q" placeholder="Filtrer (touche /)" aria-label="Filtrer par nom">
+<span class="cond">Afficher :</span>
+<button data-v="now">actuel</button><button data-v="after">après rangement</button><button data-v="dup">doublons</button><button data-v="size">taille</button>
+<span class="sp"></span><span class="cond">Proposer les dossiers avec :</span><button id="rules" aria-pressed="true">Règles simples</button><button id="llm" aria-pressed="false">IA locale (Ollama)</button><select id="model" hidden aria-label="Modèle Ollama"></select><span class="soft" id="ollama-state"></span><input id="q" placeholder="Filtrer (touche /)" aria-label="Filtrer par nom">
 </div>
 <table><colgroup><col style="width:38px"><col><col style="width:88px"><col style="width:92px"><col style="width:27%"><col style="width:72px"></colgroup>
 <thead><tr><th></th><th>Fichier</th><th class="num">Taille</th><th>Constat</th><th>Destination proposée</th><th></th></tr></thead>
@@ -96,16 +96,16 @@ select{font:600 14px Cond,system-ui,sans-serif;color:var(--ink);background:var(-
 <aside id="card"></aside>
 </main>
 <footer>
-<span class="cond">Plan proposé par</span><button id="rules" aria-pressed="true">les règles</button><button id="llm" aria-pressed="false">Ollama</button><select id="model" hidden aria-label="Modèle Ollama"></select>
 <span class="sp"></span><span id="tally" aria-live="polite"></span>
 <button id="none">Tout décocher</button><button id="all">Tout cocher</button><button id="undo">Annuler le rangement</button><button id="apply" class="go">Appliquer le rangement</button>
 </footer>
 <div id="modal"></div>
 <script>
+
 // SHADOWSCAN « le registre » — branché sur src/webapi.py via pywebview.
 // Concept et maquette d'origine : Claude (claude.ai), 23 déc. 2026.
 let files=[],errors=[],all=[],HASH={},root='',view='now',cat='',only='',sel=null,
-    applied=false,scanned=false,scanning=false,planning=false,
+    applied=false,scanned=false,scanning=false,planning=false,lastProgress=null,
     planSource='rules',model='',settings={folder:'',output:'reports',hash:true,url:'http://localhost:11434',recursive:false};
 const $=s=>document.querySelector(s);
 const api=()=>window.pywebview&&window.pywebview.api;
@@ -119,10 +119,23 @@ const fullPath=f=>f.path;
 const stamp=t=>{$('#stamp').textContent=t};
 
 function findings(){
+ if(scanning){
+  const p=lastProgress||{count:0,size:0,errors:0,path:''};
+  const name=(settings.folder||'').split(/[\\/]/).filter(Boolean).pop()||'dossier';
+  $('#findings').innerHTML=`<h2>Analyse de ${esc(name)} en cours</h2>`+
+  `<div class="prog" role="progressbar" aria-label="Analyse en cours"><i></i></div>`+
+  `<div class="f"><span id="prog-count">${p.count} fichiers lus · ${sz(p.size)}${p.errors?' · '+p.errors+' illisibles':''}</span>`+
+  `<button id="stop-scan">Arrêter l'analyse</button></div>`+
+  `<div class="f"><span class="soft" id="prog-file">${esc(p.path||'')}</span></div>`+
+  `<div class="f"><span>Rien n'est déplacé avant votre validation. Rien n'est jamais supprimé ni écrasé.</span></div>`;
+  return;
+ }
  if(!scanned){
   $('#findings').innerHTML=`<h2>Le registre est vide</h2>`+
-  `<div class="f"><span>Choisissez un dossier, puis <b>Scanner</b> : chaque fichier aura sa ligne, son constat et une destination proposée.</span></div>`+
-  `<div class="f"><span>Rien n'est déplacé avant votre validation. Rien n'est jamais supprimé ni écrasé.</span></div>`;
+  `<div class="f"><span>Chaque fichier du dossier aura sa ligne, son constat et une destination proposée.</span></div>`+
+  `<div class="f"><span>Rien n'est déplacé avant votre validation. Rien n'est jamais supprimé ni écrasé.</span></div>`+
+  `<div class="scan-now"><button id="scan-big" class="go">Scanner ce dossier</button>`+
+  `<span class="soft">${esc(settings.folder||'')}</span></div>`;
   return;
  }
  const g=groups(),gain=g.reduce((t,x)=>t+sum(x)-Math.max(...x.map(f=>f.size)),0),
@@ -152,15 +165,19 @@ function row(f){
 }
 function render(){
  findings();
- let l=shown(),html='';
+ let l=shown(),html='',hiddenRows=0;
+ if(scanned&&l.length>3000){hiddenRows=l.length-3000;l=l.slice(0,3000)}
  const grp=(t,a)=>a.length?`<tr class="grp"><td></td><td colspan="5">${esc(t)} <span class="soft">${a.length} fichier${a.length>1?'s':''}, ${sz(sum(a))}</span></td></tr>`+a.map(row).join(''):'';
- if(!scanned)html='<tr><td></td><td colspan="5">Aucun scan pour le moment.</td></tr>';
+ if(scanning)html='<tr><td></td><td colspan="5">Lecture du dossier… les lignes arrivent à la fin de l’analyse.</td></tr>';
+ else if(!scanned)html='<tr><td></td><td colspan="5">Aucun scan pour le moment.</td></tr>';
  else if(view==='size')html=[...l].sort((a,b)=>b.size-a.size).map(row).join('');
  else if(view==='dup')html=groups().map(g=>grp(`Groupe ${g[0].dup}, contenu identique (SHA-256 ${HASH[g[0].dup]})`,g.filter(f=>l.includes(f)))).join('');
  else{const key=f=>view==='after'?(f.on||f.moved?f.dest:f.dir):where(f);
   [...new Set(l.map(key))].sort().forEach(k=>html+=grp(k?k+'/':'À la racine du dossier',l.filter(f=>key(f)===k)))}
+ if(hiddenRows)html+=`<tr><td></td><td colspan="5" class="more">… et ${hiddenRows} autres lignes. Filtrez (touche /) ou choisissez une catégorie pour les voir.</td></tr>`;
  $('#rows').innerHTML=html||'<tr><td></td><td colspan="5">Aucun fichier ne correspond. Effacez le filtre pour tout revoir.</td></tr>';
- document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
+ document.querySelectorAll('[data-v]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.v===view);b.disabled=!scanned});
+ $('#export').disabled=!scanned;$('#q').disabled=!scanned;
  const c=files.filter(f=>f.on&&!f.moved);
  $('#tally').innerHTML=!scanned?'':applied?`<b class="plan">${files.filter(f=>f.moved).length} fichiers déplacés.</b> Annulation disponible.`:`<b>${c.length} déplacements cochés</b> (${sz(sum(c))}). 0 suppression, 0 écrasement.`;
  $('#apply').hidden=$('#all').hidden=$('#none').hidden=applied||!scanned;$('#undo').hidden=!applied;$('#apply').disabled=!c.length||planning;
@@ -193,6 +210,7 @@ function edit(f){
 }
 document.addEventListener('click',e=>{
  const t=e.target.closest('button,input,tr[data-id]');if(!t||t.closest('#modal'))return;const d=t.dataset;
+ if(t.id==='scan-big'||t.id==='stop-scan'){startScan();return}
  if(d.v){view=d.v}else if(d.only){only=only===d.only?'':d.only;cat='';if(only==='dup')view='dup';else if(view==='dup')view='now'}
  else if(d.cat){cat=cat===d.cat?'':d.cat;only=''}
  else if(d.on){all.find(f=>f.id==d.on).on=t.checked}
@@ -212,14 +230,19 @@ $('#none').onclick=()=>{shown().forEach(f=>f.on=false);render()};
 // --- branchement Python ---
 async function startScan(){
  if(!api()){stamp('hors ligne : lancez via main.py --web');return}
- if(scanning){api().cancel_scan();stamp('arrêt du scan…');return}
+ if(scanning){api().cancel_scan();stamp('arrêt de l’analyse…');return}
  const r=await api().scan(settings.folder);
  if(r.error){popup('Scan impossible',`<p>${esc(r.error)}</p>`,[['Fermer']]);return}
- scanning=true;$('#scan').textContent='Annuler';stamp('lecture du dossier…');
+ scanning=true;lastProgress=null;$('#scan').textContent='Arrêter l’analyse';stamp('analyse en cours…');render();
 }
-window.__scanProgress=p=>{stamp(`lecture ${p.count} fichiers · ${sz(p.size)}${p.errors?' · '+p.errors+' illisibles':''}`)};
+window.__scanProgress=p=>{
+ lastProgress=p;
+ const c=$('#prog-count'),f=$('#prog-file');
+ if(c)c.textContent=`${p.count} fichiers lus · ${sz(p.size)}${p.errors?' · '+p.errors+' illisibles':''}`;
+ if(f)f.textContent=p.path||'';
+};
 window.__scanDone=p=>{
- scanning=false;$('#scan').textContent='Scanner';
+ scanning=false;lastProgress=null;$('#scan').textContent='Scanner';
  if(p.error){stamp('échec du scan');popup('Échec du scan',`<p>${esc(p.error)}</p>`,[['Fermer']]);return}
  root=p.root;HASH=p.hashes;applied=false;sel=null;only='';cat='';
  files=p.files.map(f=>({...f,dest:'',src:'règle',on:false,moved:false}));
@@ -252,11 +275,18 @@ $('#folder').onclick=async()=>{
  const p=await api().choose_folder();
  if(p){settings.folder=p;root='';scanned=false;files=[];errors=[];all=[];sel=null;stamp('');render();startScan()}
 };
+async function checkOllama(){
+ if(!api())return null;
+ const r=await api().models();
+ const el=$('#ollama-state');
+ if(el)el.textContent=r.models.length?`Ollama disponible (${r.models[0]})`:'Ollama injoignable';
+ return r;
+}
 const planToggle=async llm=>{
  $('#llm').setAttribute('aria-pressed',llm);$('#rules').setAttribute('aria-pressed',!llm);
  $('#model').hidden=!llm;
  if(llm&&api()){
-  const r=await api().models();
+  const r=await checkOllama();
   const selEl=$('#model');
   if(!r.models.length){
    popup('Ollama injoignable',`<p>${esc(r.error||'Aucun modèle installé (ollama pull …).')}</p><p>Le plan reste proposé par les règles.</p>`,[['Fermer']]);
@@ -335,9 +365,10 @@ document.addEventListener('keydown',e=>{
 });
 window.__autoscan=()=>startScan();
 window.addEventListener('pywebviewready',async()=>{
- settings=await api().initial();root='';render();
+ settings=await api().initial();root='';render();checkOllama();
 });
 render();
+
 
 </script>
 </body>

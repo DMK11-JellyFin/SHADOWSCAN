@@ -15,6 +15,12 @@
 - 7 tests sur le pont Python (33 au total).
 - Correctif immédiat : la CSP de la maquette bloquait le pont pywebview
   (`unsafe-eval` manquant) — interface inerte au premier lancement Fedora.
+- Revue sur capture appliquée : état « Analyse en cours » (compteur, taille,
+  fichier en cours, barre indéterminée, « Arrêter l'analyse »), grand bouton
+  « Scanner ce dossier » à vide, choix Règles/IA locale près des vues avec état
+  d'Ollama, commandes sans objet désactivées avant résultats, outils du haut
+  discrets, vocabulaire « Afficher : actuel / après rangement / doublons /
+  taille », contraste des en-têtes renforcé, rendu plafonné à 3 000 lignes.
 
 ## [1.1.4] — 2026-12-23 — « popups dans le thème »
 
