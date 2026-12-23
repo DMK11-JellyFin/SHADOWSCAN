@@ -11,7 +11,7 @@ import time
 import tkinter as tk
 from collections import defaultdict
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import ttk
 
 import customtkinter as ctk
 
@@ -319,6 +319,213 @@ class FolderDialog(ctk.CTkToplevel):
     def _cancel(self):
         self.result = None
         self.destroy()
+
+
+class MessageDialog(ctk.CTkToplevel):
+    """Popup info / avertissement / erreur / confirmation dans le thème de l'app.
+
+    Remplace tkinter.messagebox (fenêtre grise hors thème, surtout sous Linux).
+    ``result`` vaut True si l'action est confirmée, False sinon.
+    """
+
+    KINDS = {
+        "info": ("accent", "i"),
+        "warning": ("warn", "!"),
+        "error": ("danger", "✕"),
+        "confirm": ("accent", "?"),
+    }
+
+    def __init__(self, parent, kind, message, confirm_text=None, danger=False):
+        super().__init__(parent)
+        self.title("SHADOWSCAN")
+        self.resizable(False, False)
+        self.result = False
+        self.configure(fg_color=cur("card"))
+        color_name, glyph = self.KINDS[kind]
+        if danger:
+            color_name = "danger"
+
+        body = ctk.CTkFrame(self, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=20, pady=(18, 0))
+        icon = tk.Canvas(body, width=40, height=40, highlightthickness=0, bg=cur("card"))
+        icon.create_oval(2, 2, 38, 38, fill=cur(color_name), outline="")
+        icon.create_text(20, 20, text=glyph, fill="white", font=(FONT, 17, "bold"))
+        icon.pack(side="left", anchor="n")
+        ctk.CTkLabel(body, text=message, justify="left", anchor="w", wraplength=370,
+                     font=ctk.CTkFont(size=13)).pack(side="left", anchor="n", padx=(14, 0))
+
+        row = ctk.CTkFrame(self, fg_color="transparent")
+        row.pack(fill="x", padx=20, pady=(16, 18))
+        if kind == "confirm":
+            ctk.CTkButton(row, text="Annuler", width=100, height=34, corner_radius=5,
+                          fg_color=col("card2"), hover_color=col("border"),
+                          text_color=col("text"), command=self._cancel).pack(side="right")
+            ctk.CTkButton(row, text=confirm_text or "Oui", width=140, height=34, corner_radius=5,
+                          fg_color=col("danger" if danger else "accent"),
+                          hover_color=col("danger_h" if danger else "accent_h"),
+                          command=self._ok).pack(side="right", padx=(0, 8))
+        else:
+            ctk.CTkButton(row, text="OK", width=100, height=34, corner_radius=5,
+                          fg_color=col("accent"), hover_color=col("accent_h"),
+                          command=self._ok).pack(side="right")
+
+        self.bind("<Return>", lambda _e: self._ok())
+        self.bind("<Escape>", lambda _e: self._cancel())
+        self.protocol("WM_DELETE_WINDOW", self._cancel)
+        self.transient(parent)
+        self._center(parent)
+        self.grab_set()
+        self.focus_set()
+
+    def _center(self, parent):
+        self.update_idletasks()
+        w, h = self.winfo_width(), self.winfo_height()
+        try:
+            x = parent.winfo_rootx() + max((parent.winfo_width() - w) // 2, 0)
+            y = parent.winfo_rooty() + max((parent.winfo_height() - h) // 2, 0)
+        except tk.TclError:
+            x, y = 100, 100
+        self.geometry(f"+{x}+{y}")
+
+    def _ok(self):
+        self.result = True
+        self.destroy()
+
+    def _cancel(self):
+        self.result = False
+        self.destroy()
+
+
+def notify(parent, kind, message):
+    """Affiche une popup thématisée (info / warning / error) et attend sa fermeture."""
+    dlg = MessageDialog(parent, kind, message)
+    parent.wait_window(dlg)
+
+
+def confirm(parent, message, confirm_text="Oui", danger=False):
+    """Popup de confirmation thématisée. True si l'action est confirmée."""
+    dlg = MessageDialog(parent, "confirm", message, confirm_text=confirm_text, danger=danger)
+    parent.wait_window(dlg)
+    return dlg.result
+
+
+class DirPickerDialog(ctk.CTkToplevel):
+    """Sélecteur de dossier dans le thème de l'app.
+
+    Remplace tkinter.filedialog.askdirectory (fenêtre grise hors thème).
+    Clic sur un dossier = y entrer ; « Choisir ce dossier » valide le dossier
+    affiché. ``result`` vaut le chemin choisi, ou None si annulé.
+    """
+
+    def __init__(self, parent, initial):
+        super().__init__(parent)
+        self.title("Choisir un dossier")
+        self.result = None
+        self.current = self._valid_dir(initial)
+        self.show_hidden = tk.BooleanVar(value=False)
+        w, h = 580, 540
+        try:
+            x = parent.winfo_rootx() + max((parent.winfo_width() - w) // 2, 0)
+            y = parent.winfo_rooty() + max((parent.winfo_height() - h) // 2, 0)
+        except tk.TclError:
+            x, y = 100, 100
+        self.geometry(f"{w}x{h}+{x}+{y}")
+        self.minsize(460, 420)
+        self.configure(fg_color=cur("card"))
+        self.transient(parent)
+        self.grab_set()
+
+        top = ctk.CTkFrame(self, fg_color="transparent")
+        top.pack(fill="x", padx=16, pady=(14, 8))
+        ghost = dict(height=34, corner_radius=5, fg_color=col("card2"),
+                     hover_color=col("border"), text_color=col("text"))
+        ctk.CTkButton(top, text="↑", width=38, command=self._up, **ghost).pack(side="left")
+        ctk.CTkButton(top, text="Accueil", width=84, command=lambda: self._go(Path.home()),
+                      **ghost).pack(side="left", padx=(6, 0))
+        self.path_var = tk.StringVar(value=str(self.current))
+        entry = ctk.CTkEntry(top, textvariable=self.path_var, height=34, corner_radius=5,
+                             font=ctk.CTkFont(family=MONO, size=12))
+        entry.pack(side="left", fill="x", expand=True, padx=(6, 0))
+        entry.bind("<Return>", lambda _e: self._go(Path(self.path_var.get()).expanduser()))
+
+        self.list_frame = ctk.CTkScrollableFrame(
+            self, fg_color=col("bg"), corner_radius=6, border_width=1, border_color=col("border"))
+        self.list_frame.pack(fill="both", expand=True, padx=16)
+        self.error = ctk.CTkLabel(self, text="", text_color=col("danger"),
+                                  font=ctk.CTkFont(size=12))
+        self.error.pack(anchor="w", padx=16, pady=(4, 0))
+
+        row = ctk.CTkFrame(self, fg_color="transparent")
+        row.pack(fill="x", padx=16, pady=(6, 16))
+        ctk.CTkCheckBox(row, text="Dossiers cachés", variable=self.show_hidden,
+                        command=self._refresh, checkbox_width=18, checkbox_height=18,
+                        font=ctk.CTkFont(size=12)).pack(side="left")
+        ctk.CTkButton(row, text="Annuler", width=100, height=34, corner_radius=5,
+                      fg_color=col("card2"), hover_color=col("border"),
+                      text_color=col("text"), command=self._cancel).pack(side="right")
+        ctk.CTkButton(row, text="Choisir ce dossier", width=160, height=34, corner_radius=5,
+                      fg_color=col("accent"), hover_color=col("accent_h"),
+                      command=self._ok).pack(side="right", padx=(0, 8))
+
+        self.bind("<Escape>", lambda _e: self._cancel())
+        self.protocol("WM_DELETE_WINDOW", self._cancel)
+        self._refresh()
+
+    @staticmethod
+    def _valid_dir(initial) -> Path:
+        path = Path(initial).expanduser() if initial else Path.home()
+        while not path.is_dir() and path.parent != path:
+            path = path.parent
+        return path if path.is_dir() else Path.home()
+
+    def _go(self, path: Path):
+        if path.is_dir():
+            self.current = path
+            self.path_var.set(str(path))
+            self._refresh()
+        else:
+            self.error.configure(text=f"Dossier introuvable : {path}")
+
+    def _up(self):
+        if self.current.parent != self.current:
+            self._go(self.current.parent)
+
+    def _refresh(self):
+        for child in self.list_frame.winfo_children():
+            child.destroy()
+        self.error.configure(text="")
+        try:
+            entries = [e for e in self.current.iterdir() if e.is_dir()]
+        except OSError as exc:
+            self.error.configure(text=f"Dossier illisible : {exc.strerror or exc}")
+            return
+        if not self.show_hidden.get():
+            entries = [e for e in entries if not e.name.startswith(".")]
+        entries.sort(key=lambda e: e.name.lower())
+        if not entries:
+            ctk.CTkLabel(self.list_frame, text="Aucun sous-dossier", text_color=col("muted")
+                         ).pack(pady=16)
+            return
+        for entry in entries:
+            ctk.CTkButton(self.list_frame, text=entry.name, anchor="w", height=32,
+                          corner_radius=4, fg_color="transparent", hover_color=col("card2"),
+                          text_color=col("text"), font=ctk.CTkFont(size=13),
+                          command=lambda p=entry: self._go(p)).pack(fill="x", padx=4, pady=1)
+
+    def _ok(self):
+        self.result = self.current
+        self.destroy()
+
+    def _cancel(self):
+        self.result = None
+        self.destroy()
+
+
+def pick_directory(parent, initial) -> str:
+    """Sélecteur de dossier thématisé. Chemin choisi, ou \"\" si annulé."""
+    dlg = DirPickerDialog(parent, initial)
+    parent.wait_window(dlg)
+    return str(dlg.result) if dlg.result else ""
 
 
 # ---------- Application ----------
@@ -641,16 +848,16 @@ class ShadowScanApp(ctk.CTk):
         try:
             fn()
         except Exception as exc:  # noqa: BLE001
-            messagebox.showerror("SHADOWSCAN", str(exc))
+            notify(self, "error", str(exc))
 
     # --- scan ---
     def _choose_folder(self):
-        d = filedialog.askdirectory(initialdir=self.folder_var.get() or str(Path.home()))
+        d = pick_directory(self, self.folder_var.get() or str(Path.home()))
         if d:
             self.folder_var.set(d)
 
     def _choose_output(self):
-        d = filedialog.askdirectory(initialdir=self.output_var.get() or str(Path.cwd()))
+        d = pick_directory(self, self.output_var.get() or str(Path.cwd()))
         if d:
             self.output_var.set(d)
 
@@ -666,7 +873,7 @@ class ShadowScanApp(ctk.CTk):
             return
         root = Path(self.folder_var.get()).expanduser()
         if not root.is_dir():
-            messagebox.showerror("SHADOWSCAN", f"Dossier invalide :\n{root}")
+            notify(self, "error", f"Dossier invalide :\n{root}")
             return
         self.show("dashboard")
         self.scanning = True
@@ -733,7 +940,7 @@ class ShadowScanApp(ctk.CTk):
                                 hover_color=col("accent_h"))
         if self.result[0] == "err":
             self.ticker.configure(text="Échec du scan.")
-            messagebox.showerror("SHADOWSCAN", self.result[1])
+            notify(self, "error", self.result[1])
             return
         _, self.records, self.errors, self.analysis = self.result
         cancelled = self.stop_event.is_set()
@@ -987,27 +1194,26 @@ class ShadowScanApp(ctk.CTk):
     def generate_plan(self):
         root = Path(self.folder_var.get()).expanduser()
         if not root.is_dir():
-            messagebox.showerror("SHADOWSCAN", f"Dossier invalide :\n{root}")
+            notify(self, "error", f"Dossier invalide :\n{root}")
             return
         reason = organizer.is_protected_root(root)
         if reason:
-            messagebox.showerror("SHADOWSCAN", f"Rangement refusé : {reason}\n{root}")
+            notify(self, "error", f"Rangement refusé : {reason}\n{root}")
             return
         use_ai = self.org_ai_var.get()
         model = self.org_model_var.get()
         if use_ai and model in ("", "(aucun modèle)"):
-            messagebox.showinfo("SHADOWSCAN", "Aucun modèle Ollama sélectionné. Clique sur Actualiser ou décoche l'IA.")
+            notify(self, "info", "Aucun modèle Ollama sélectionné. Clique sur Actualiser ou décoche l'IA.")
             return
         recursive = self.org_sub_var.get()
-        if recursive and not messagebox.askyesno(
-                "SHADOWSCAN", "Inclure les sous-dossiers va sortir les fichiers de leur arborescence "
-                              "(projets, albums…) pour les ranger à la racine choisie.\n\nContinuer ?"):
+        if recursive and not confirm(
+                self, "Inclure les sous-dossiers va sortir les fichiers de leur arborescence "
+                      "(projets, albums…) pour les ranger à la racine choisie.",
+                confirm_text="Continuer"):
             return
         url = self.org_url_var.get().strip() or organizer.DEFAULT_URL
         if use_ai and not organizer.is_local_url(url):
-            messagebox.showerror(
-                "SHADOWSCAN",
-                "L'URL d'Ollama doit rester locale (localhost ou 127.0.0.1).\n"
+            notify(self, "error", "L'URL d'Ollama doit rester locale (localhost ou 127.0.0.1).\n"
                 "Les noms de fichiers ne doivent pas quitter la machine.")
             return
         self.org_root = root.resolve()
@@ -1060,7 +1266,7 @@ class ShadowScanApp(ctk.CTk):
                                    hover_color=col("accent_h"))
         if st["result"][0] == "err":
             self.org_status.configure(text="Échec de la génération du plan.", text_color=col("danger"))
-            messagebox.showerror("SHADOWSCAN", st["result"][1])
+            notify(self, "error", st["result"][1])
             return
         _, self.org_moves, warnings, n_files = st["result"]
         cancelled = self.org_stop.is_set()
@@ -1149,9 +1355,10 @@ class ShadowScanApp(ctk.CTk):
         if not chosen or self.org_busy or self.org_root is None:
             return
         n_dirs = len({m["folder"] for m in chosen})
-        if not messagebox.askyesno(
-                "SHADOWSCAN", f"Déplacer {len(chosen)} fichier(s) vers {n_dirs} dossier(s) dans :\n{self.org_root}\n\n"
-                              "Aucun fichier ne sera supprimé ni écrasé. Tu pourras annuler ensuite."):
+        if not confirm(
+                self, f"Déplacer {len(chosen)} fichier(s) vers {n_dirs} dossier(s) dans :\n{self.org_root}\n\n"
+                      "Aucun fichier ne sera supprimé ni écrasé. Tu pourras annuler ensuite.",
+                confirm_text="Déplacer"):
             return
         self.org_busy = True
         self.org_stop.clear()
@@ -1192,7 +1399,7 @@ class ShadowScanApp(ctk.CTk):
                                    hover_color=col("accent_h"))
         if st["result"][0] == "err":
             self.org_status.configure(text="Échec du rangement.", text_color=col("danger"))
-            messagebox.showerror("SHADOWSCAN", st["result"][1])
+            notify(self, "error", st["result"][1])
             self._org_update_summary()
             return
         res = st["result"][1]
@@ -1204,7 +1411,7 @@ class ShadowScanApp(ctk.CTk):
         self.toast(f"{res['moved']} fichier(s) rangé(s)")
         if res["skipped"]:
             lines = "\n".join(f"{Path(p).name} : {why}" for p, why in res["skipped"][:12])
-            messagebox.showwarning("SHADOWSCAN", f"{len(res['skipped'])} fichier(s) non déplacé(s) :\n{lines}")
+            notify(self, "warning", f"{len(res['skipped'])} fichier(s) non déplacé(s) :\n{lines}")
 
     def undo_last(self):
         if self.org_busy:
@@ -1212,9 +1419,10 @@ class ShadowScanApp(ctk.CTk):
         journal_dir = Path(self.output_var.get()).expanduser().resolve() / "journals"
         path = organizer.latest_journal(journal_dir) if journal_dir.is_dir() else None
         if path is None:
-            messagebox.showinfo("SHADOWSCAN", "Aucun rangement à annuler.")
+            notify(self, "info", "Aucun rangement à annuler.")
             return
-        if not messagebox.askyesno("SHADOWSCAN", f"Remettre les fichiers à leur place d'origine ?\n{path.name}"):
+        if not confirm(self, f"Remettre les fichiers à leur place d'origine ?\n{path.name}",
+                       confirm_text="Remettre en place"):
             return
 
         def run():
@@ -1225,14 +1433,14 @@ class ShadowScanApp(ctk.CTk):
             self.toast(f"{res['restored']} fichier(s) restauré(s)")
             if res["failed"]:
                 lines = "\n".join(f"{Path(p).name} : {why}" for p, why in res["failed"][:12])
-                messagebox.showwarning("SHADOWSCAN", f"{len(res['failed'])} fichier(s) non restauré(s) :\n{lines}")
+                notify(self, "warning", f"{len(res['failed'])} fichier(s) non restauré(s) :\n{lines}")
 
         self.safe(run)
 
     # --- rapports ---
     def export_reports(self, silent=False):
         if not self.analysis:
-            messagebox.showinfo("SHADOWSCAN", "Lance d'abord un scan.")
+            notify(self, "info", "Lance d'abord un scan.")
             return
         out = Path(self.output_var.get()).expanduser().resolve()
         try:
@@ -1241,7 +1449,7 @@ class ShadowScanApp(ctk.CTk):
             if not silent:
                 self.toast("Rapports exportés")
         except OSError as exc:
-            messagebox.showerror("SHADOWSCAN", f"Impossible d'écrire les rapports :\n{exc}")
+            notify(self, "error", f"Impossible d'écrire les rapports :\n{exc}")
 
     def refresh_report_rows(self):
         out = Path(self.output_var.get()).expanduser().resolve()
@@ -1253,14 +1461,14 @@ class ShadowScanApp(ctk.CTk):
     def _open_report_dir(self):
         out = Path(self.output_var.get()).expanduser().resolve()
         if not out.is_dir():
-            messagebox.showinfo("SHADOWSCAN", "Aucun rapport pour l'instant. Lance un scan.")
+            notify(self, "info", "Aucun rapport pour l'instant. Lance un scan.")
             return
         self.safe(lambda: open_in_system(out))
 
     def _open_report(self, name):
         p = Path(self.output_var.get()).expanduser().resolve() / name
         if not p.is_file():
-            messagebox.showinfo("SHADOWSCAN", f"{name} n'existe pas encore. Lance un scan.")
+            notify(self, "info", f"{name} n'existe pas encore. Lance un scan.")
             return
         self.safe(lambda: open_in_system(p))
 

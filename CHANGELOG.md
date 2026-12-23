@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.4] — 2026-12-23 — « popups dans le thème »
+
+### Interface
+- Fini les popups grises de tkinter : confirmations, erreurs, avertissements
+  et infos utilisent maintenant des fenêtres dans le thème de l'app (icône
+  colorée, boutons d'action explicites : Déplacer, Continuer, Remettre en
+  place…), Entrée = valider, Échap = annuler.
+- Le sélecteur de dossier (« Parcourir… ») est lui aussi dans le thème :
+  chemin éditable, navigation par clic, bouton Accueil, dossiers cachés en
+  option. Plus aucun `messagebox` ni `filedialog` dans le code.
+
 ## [1.1.3] — 2026-12-23 — « modèles qui réfléchissent »
 
 ### Rangement IA
