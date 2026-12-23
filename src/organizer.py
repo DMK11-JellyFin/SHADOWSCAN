@@ -216,10 +216,31 @@ def _parse_moves(content: str) -> dict[int, str]:
     return result
 
 
+def _model_thinks(base_url: str, model: str, timeout: float = 5.0) -> bool:
+    """True si le modèle Ollama a un mode réflexion actif par défaut (ex. LFM3).
+
+    Sans désactivation, un tel modèle réfléchit des milliers de tokens avant
+    de répondre et le classement tombe en timeout : on demande donc à Ollama
+    les capacités du modèle avant de classer.
+    """
+    try:
+        data = _http_json(base_url.rstrip("/") + "/api/show", {"model": model}, timeout)
+    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, ValueError):
+        return False
+    if isinstance(data, dict):
+        if data.get("thinking"):
+            return True
+        caps = data.get("capabilities")
+        if isinstance(caps, list) and "thinking" in caps:
+            return True
+    return False
+
+
 def ai_assign(records: list[dict], defaults: dict[str, str], model: str, base_url: str = DEFAULT_URL,
               stop_event=None, progress=None, batch_size: int = 20, timeout: float = 240.0):
     """Demande à Ollama un dossier par fichier. Renvoie ({path: dossier}, [avertissements])."""
     _require_local_url(base_url)
+    think_off = _model_thinks(base_url, model)
     assigned: dict[str, str] = {}
     warnings: list[str] = []
     used: dict[str, str] = {}  # minuscule -> forme canonique, pour des noms de dossiers cohérents
@@ -236,8 +257,10 @@ def ai_assign(records: list[dict], defaults: dict[str, str], model: str, base_ur
         user = ("Dossiers déjà utilisés : " + json.dumps(sorted(set(used.values())), ensure_ascii=False)
                 + "\nFichiers :\n" + "\n".join(json.dumps(it, ensure_ascii=False) for it in items))
         payload = {"model": model, "stream": False, "format": "json", "keep_alive": "10m",
-                   "options": {"temperature": 0, "num_ctx": 4096},
+                   "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 2048},
                    "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]}
+        if think_off:
+            payload["think"] = False
         try:
             reply = _http_json(url, payload, timeout)
             moves = _parse_moves(reply.get("message", {}).get("content", ""))

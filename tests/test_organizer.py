@@ -5,6 +5,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from src import organizer
 from src.organizer import (
@@ -56,6 +57,44 @@ class LocalUrlTests(unittest.TestCase):
             ai_assign([{"path": "a.txt", "name": "a.txt", "size_bytes": 1}],
                       {"a.txt": "Documents"}, "llama3",
                       base_url="http://ollama.example.com:11434")
+
+
+class AiAssignThinkingTests(unittest.TestCase):
+    RECORDS = [{"path": "cours.pdf", "name": "cours.pdf", "size_bytes": 1024}]
+    DEFAULTS = {"cours.pdf": "Documents"}
+
+    def _run(self, show_reply):
+        payloads = []
+
+        def fake_http(url, payload, timeout):
+            if url.endswith("/api/show"):
+                if isinstance(show_reply, Exception):
+                    raise show_reply
+                return show_reply
+            payloads.append(payload)
+            return {"message": {"content": '{"moves":[{"id":0,"folder":"Cours"}]}'}}
+
+        with mock.patch.object(organizer, "_http_json", fake_http):
+            assigned, warnings = ai_assign(self.RECORDS, self.DEFAULTS, "modele-test")
+        self.assertEqual(assigned, {"cours.pdf": "Cours"})
+        self.assertEqual(warnings, [])
+        return payloads[0]
+
+    def test_thinking_model_gets_think_disabled(self):
+        # Forme récente d'Ollama (LFM3) et forme "capabilities".
+        for show in ({"thinking": {"values": [True, False], "default": True}},
+                     {"capabilities": ["completion", "thinking"]}):
+            with self.subTest(show=show):
+                self.assertIs(self._run(show).get("think"), False)
+
+    def test_plain_model_payload_unchanged(self):
+        payload = self._run({"capabilities": ["completion"]})
+        self.assertNotIn("think", payload)
+        self.assertEqual(payload["options"]["num_predict"], 2048)
+
+    def test_show_failure_falls_back_without_think(self):
+        payload = self._run(OSError("connexion refusée"))
+        self.assertNotIn("think", payload)
 
 
 class SanitizeTests(unittest.TestCase):

@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.3] — 2026-12-23 — « modèles qui réfléchissent »
+
+### Rangement IA
+- Les modèles Ollama avec mode réflexion actif par défaut (LFM3…) faisaient
+  tomber le classement en timeout : ils réfléchissaient des milliers de
+  tokens avant de répondre. SHADOWSCAN demande maintenant les capacités du
+  modèle (`/api/show`) et désactive la réflexion (`think: false`) quand elle
+  existe. Testé avec LFM3 1.7B : plus de 240 s avant, quelques secondes après.
+- Génération plafonnée (`num_predict: 2048`) pour éviter toute réponse
+  interminable. Tests dédiés ajoutés (26 au total).
+
 ## [1.1.2] — 2026-12-23 — « Fedora »
 
 ### Linux
