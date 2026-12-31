@@ -6,6 +6,8 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+from src.i18n import mark
+
 # Ce que le nom prétend être…
 SUSPICIOUS_INNER_EXTENSIONS = {
     ".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".xls", ".xlsx", ".csv", ".ppt", ".pptx",
@@ -21,9 +23,9 @@ DANGEROUS_OUTER_EXTENSIONS = {
 _BIDI_OVERRIDES = re.compile("[\u202d\u202e]")
 
 DECEPTIVE_REASONS = {
-    "double": "Double extension : la dernière est la vraie, c'est un programme.",
-    "espaces": "Des espaces repoussent la vraie extension hors de vue : c'est un programme.",
-    "inverse": "Un caractère invisible inverse une partie du nom pour cacher la vraie extension.",
+    "double": mark("Double extension : la dernière est la vraie, c'est un programme."),
+    "espaces": mark("Des espaces repoussent la vraie extension hors de vue : c'est un programme."),
+    "inverse": mark("Un caractère invisible inverse une partie du nom pour cacher la vraie extension."),
 }
 
 

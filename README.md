@@ -1,8 +1,8 @@
 # SHADOWSCAN
 
-Met de l'ordre dans un dossier encombré : SHADOWSCAN analyse le dossier, repère les doublons et les noms trompeurs, puis propose une destination pour chaque fichier. Vous vérifiez, vous déplacez, et tout rangement s'annule.
+Met de l'ordre dans un dossier encombré : SHADOWSCAN analyse le dossier, repère les doublons et les noms trompeurs, puis propose une destination pour chaque fichier. Vous vérifiez, vous déplacez, et tout rangement s'annule. En français ou en anglais.
 
-Tout se passe sur votre ordinateur. Rien n'est supprimé, rien n'est écrasé, rien n'est envoyé sur Internet.
+Tout se passe sur votre ordinateur. Rien n'est effacé pour de bon, rien n'est écrasé, rien n'est envoyé sur Internet.
 
 ![L'accueil : le titre en volume, et une créature qui sort de son ombre](docs/accueil.png)
 
@@ -30,6 +30,7 @@ Python 3.10 ou plus récent, sous Windows ou Linux.
 | Sans console | `pythonw shadowscan_app.py` |
 | Rapports seuls, sans interface | `python main.py --folder <dossier> --output <dossier des rapports>` |
 | Ne pas chercher les doublons | ajouter `--no-hash` |
+| Choisir la langue de cette ouverture | ajouter `--lang en` ou `--lang fr` |
 | Ancienne interface | `python main.py --gui` |
 
 Pour obtenir un logiciel autonome, double-cliquez sur `build_exe.bat`. Le résultat est `dist\SHADOWSCAN.exe`. Il n'est pas signé : Windows SmartScreen ou un antivirus peut le signaler.
@@ -42,6 +43,12 @@ Le menu en bas de la fenêtre offre deux façons de ranger :
 - **Ranger dans vos dossiers Windows** envoie les photos dans votre dossier Images, les vidéos dans Vidéos, la musique dans Musique, et les documents, par sujet, dans Documents. La confirmation montre le vrai chemin de chaque dossier et signale ceux que OneDrive envoie en ligne.
 
 Les dossiers qui existent déjà sont réutilisés : si vous avez un dossier « École », les cours y vont.
+
+## Les copies
+
+Cliquez **Doublons** pour ne voir qu'eux, puis **Mettre à la Corbeille**. Chaque copie est présentée à côté du fichier qui reste, et vous décochez celles que vous voulez garder. Pour une seule copie, sélectionnez-la et appuyez sur `Suppr`. Si SHADOWSCAN a retenu le mauvais original, choisissez-en un autre avec **Garder comme original**.
+
+Juste avant, les deux fichiers sont comparés octet par octet : si l'un a changé depuis l'analyse, la copie reste en place. Une copie se restaure depuis la Corbeille, et la place est libérée quand vous la videz. Là où la Corbeille n'existe pas (clé USB, disque réseau), SHADOWSCAN refuse plutôt que d'effacer.
 
 ## Règles ou IA locale
 
@@ -59,7 +66,8 @@ Le modèle ne reçoit que des noms de fichiers et de dossiers, jamais leur conte
 
 ## Ce qui est garanti
 
-- **Aucune suppression, aucun écrasement.** Si un nom est pris, le fichier devient `nom (1).ext`.
+- **Aucun écrasement.** Si un nom est pris, le fichier devient `nom (1).ext`.
+- **Rien n'est effacé pour de bon.** Seules les copies identiques peuvent partir, à la Corbeille, et seulement si vous le demandez.
 - **Tout s'annule**, même après avoir fermé l'application, depuis **Historique**. Chaque déplacement est noté sur le disque avant d'avoir lieu : une coupure de courant en plein rangement reste annulable.
 - **Les noms trompeurs ne sont jamais déplacés d'office.** `facture.pdf.exe`, une extension repoussée par des espaces ou un caractère qui inverse le nom sont signalés.
 - **Les projets restent entiers.** Un dossier qui contient `.git`, `package.json`, `.sln`… n'est pas touché.
@@ -67,6 +75,12 @@ Le modèle ne reçoit que des noms de fichiers et de dossiers, jamais leur conte
 - **Les fichiers OneDrive « en ligne seulement » ne sont pas téléchargés** pour chercher des doublons.
 
 Par défaut, seuls les fichiers placés directement dans le dossier sont rangés. Les sous-dossiers s'activent dans **Réglages**.
+
+## Langue
+
+SHADOWSCAN s'ouvre en français si l'ordinateur est en français, sinon en anglais. Le bouton **EN** ou **FR**, en haut à droite, change de langue sans refaire l'analyse, et le choix est retenu. Pour suivre de nouveau l'ordinateur, passez par **Réglages**.
+
+Les dossiers créés suivent la langue : « Factures » devient « Invoices ». Un dossier déjà créé dans l'autre langue est réutilisé, et les noms de fichiers français restent reconnus en anglais.
 
 ## Une scène légère
 
@@ -78,7 +92,7 @@ Sans carte graphique utilisable, la liste prend la place et tout fonctionne. Si 
 
 ## Clavier et souris
 
-`/` filtrer, `↑` `↓` parcourir, `Maj` étendre la sélection, `Espace` cocher, `Entrée` changer la destination, `Ctrl+A` tout sélectionner, `F5` relancer l'analyse.
+`/` filtrer, `↑` `↓` parcourir, `Maj` étendre la sélection, `Espace` cocher, `Entrée` changer la destination, `Suppr` mettre une copie à la Corbeille, `Ctrl+A` tout sélectionner, `F5` relancer l'analyse.
 
 À la souris, cliquez la destination d'un fichier dans la liste, puis un dossier au sol. Vous pouvez aussi écrire le nom d'un nouveau dossier.
 
@@ -96,11 +110,16 @@ Sans carte graphique utilisable, la liste prend la place et tout fonctionne. Si 
     src/scanner.py       inventaire et empreintes SHA-256
     src/analyzer.py      doublons et noms trompeurs
     src/organizer.py     plan, IA locale, déplacements, journaux, annulation
+    src/trash.py         mise à la Corbeille des copies
     src/reporter.py      rapports CSV et JSON
+    src/i18n.py          choix de la langue
+    src/lang_en.py       textes, mots et consignes en anglais
     src/system.py        dossiers personnels, thème, mémoire, réglages
     src/webapi.py        pont entre Python et la page
     src/webui/           page : HTML, CSS, JavaScript, polices
     src/webui/scene.js   la scène en trois dimensions (WebGL 2)
     src/gui.py           ancienne interface (CustomTkinter)
+
+Le texte français écrit dans le code sert de clé. Pour ajouter une langue, copiez `src/lang_en.py`, traduisez-le et inscrivez-le dans `LANGUAGES` de `src/i18n.py` : les tests signalent chaque texte oublié.
 
 Les polices [Atkinson Hyperlegible Next](src/webui/fonts/OFL.txt) et [Dela Gothic One](src/webui/fonts/OFL-dela-gothic.txt) sont distribuées sous licence SIL OFL 1.1. La première sert aux noms de fichiers parce qu'on n'y confond pas `l`, `I`, `1`, `0` et `O`, ce qui compte quand un nom de fichier cherche à tromper.

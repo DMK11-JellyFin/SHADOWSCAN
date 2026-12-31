@@ -15,6 +15,10 @@
   se passe. Déplacement, ancrage, redimensionnement et menu système restent ceux de Windows.
 - Le thème sombre éteint la pièce : le sol est presque noir et la souris porte la seule lumière. Chaque couleur y a un
   sens, orange pour ce qui va bouger, turquoise pour les copies, rose pour les pièges.
+- Français et anglais : l'application suit la langue de l'ordinateur, et un bouton en change sans refaire l'analyse. Les
+  dossiers créés, les règles et les consignes de l'IA suivent. `--lang` pour la ligne de commande.
+- Les copies peuvent être mises à la Corbeille, ensemble ou une par une, après une comparaison octet par octet avec le
+  fichier qui reste. Refusé là où Windows effacerait pour de bon.
 - La liste n'est plus limitée à 3 000 lignes : essayée avec 60 000 fichiers.
 - Historique de tous les rangements, annulables même après avoir fermé l'application.
 - L'IA et les déplacements peuvent être arrêtés en cours de route.

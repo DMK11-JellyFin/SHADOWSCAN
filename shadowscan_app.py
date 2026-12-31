@@ -3,7 +3,8 @@
 import sys
 import traceback
 
-from src.system import data_dir, default_folder
+from src import i18n
+from src.system import data_dir, default_folder, load_prefs
 
 
 def _show_error(text: str) -> None:
@@ -16,6 +17,7 @@ def _show_error(text: str) -> None:
 
 def main() -> int:
     try:
+        i18n.set_language(load_prefs()["language"])
         if sys.platform.startswith("win"):
             import ctypes
             # Pour que la barre des tâches utilise l'icône de SHADOWSCAN et non celle de Python.
@@ -32,7 +34,7 @@ def main() -> int:
         return 0
     except Exception:  # noqa: BLE001 - en mode fenêtré, sans ceci l'erreur serait invisible
         log = _log(traceback.format_exc())
-        _show_error(f"Erreur au démarrage. Détails :\n{log}")
+        _show_error(i18n.tr("Erreur au démarrage. Détails :") + f"\n{log}")
         return 1
 
 

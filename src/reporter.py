@@ -6,6 +6,8 @@ import errno
 import json
 from pathlib import Path
 
+from src.i18n import tr
+
 # Début de chaque rapport : reconnaît les nôtres, que l'on peut remplacer, d'un fichier de l'utilisateur.
 _SIGNATURES = {"inventory.csv": "path,name,extension,", "duplicates.csv": "sha256,paths",
                "suspicious_files.csv": "path,name,extension,", "scan_errors.csv": "path,error",
@@ -34,8 +36,9 @@ def _refuse_foreign_files(output: Path) -> None:
         if path.exists():
             with path.open(encoding="utf-8-sig", errors="replace") as stream:
                 if stream.read(len(start)) != start:
-                    raise FileExistsError(errno.EEXIST, f"un fichier « {name} » qui ne vient pas de SHADOWSCAN "
-                                                        "s'y trouve déjà. Choisissez un autre dossier de rapports")
+                    raise FileExistsError(errno.EEXIST, tr(
+                        "un fichier « {name} » qui ne vient pas de SHADOWSCAN s'y trouve déjà. "
+                        "Choisissez un autre dossier de rapports", name=name))
 
 
 def write_reports(records, analysis, errors, output: Path):
@@ -47,7 +50,7 @@ def write_reports(records, analysis, errors, output: Path):
                [{"sha256": group["sha256"], "paths": " | ".join(group["paths"])}
                 for group in analysis["duplicate_groups"]])
     _write_csv(output / "suspicious_files.csv", INVENTORY_FIELDS, analysis["suspicious_files"])
-    _write_csv(output / "scan_errors.csv", ["path", "error"], errors)
+    _write_csv(output / "scan_errors.csv", ["path", "error"], [{**e, "error": tr(e["error"])} for e in errors])
 
     summary = {
         "files_scanned": len(records),

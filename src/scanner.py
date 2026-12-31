@@ -8,6 +8,8 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+from src.i18n import describe
+
 CHUNK_SIZE = 1024 * 1024
 # Au-delà de cette taille, on compare d'abord le début et la fin des fichiers :
 # deux vidéos de même taille mais différentes sont écartées sans tout lire.
@@ -143,7 +145,7 @@ def scan_directory(root: Path, calculate_hash: bool = True, progress=None, stop_
                 if not _is_inside(str(root), [e])]
 
     def on_error(path, exc):
-        errors.append({"path": str(path), "error": getattr(exc, "strerror", None) or str(exc)})
+        errors.append({"path": str(path), "error": describe(exc)})
         if progress:
             progress(None, str(path))
 

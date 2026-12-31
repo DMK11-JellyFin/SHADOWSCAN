@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from src import organizer, system, webapi
+from src import i18n, organizer, system, webapi
 from src.webapi import RegistreApi
 
 
@@ -148,13 +148,65 @@ class RegistreApiTest(unittest.TestCase):
         self.assertEqual(seen["fn"], "__scanDone")
         self.assertFalse(seen["busy"])
 
+    def test_language_changes_without_a_new_scan(self):
+        self.addCleanup(i18n.set_language, "fr")
+        payload = self.api._scan_sync(self.root)
+        bad = next(f for f in payload["files"] if f["bad"])
+        self.assertIn(bad["why"], i18n.catalog("en"))  # la page traduit ce qui reste affiché
+        self.assertEqual(self.api.set_prefs(language="en")["lang"], "en")
+        self.assertEqual((self.api.initial()["lang"], webapi.load_prefs()["language"]), ("en", "en"))
+        folders = {Path(p).name: m["dest"] for p, m in self.api._plan_sync("rules")["plan"].items()}
+        self.assertEqual((folders["photo.jpg"], folders["cours_reseaux.pdf"]), ("Pictures", "School"))
+        self.assertEqual(self.api.set_settings(url="http://exemple.com")["error"][:18], "The Ollama address")
+
+    def fake_bin(self, path):
+        """Une Corbeille de test : jamais celle de la personne qui lance les tests."""
+        bin_dir = Path(self.tmp.name) / "corbeille"
+        bin_dir.mkdir(exist_ok=True)
+        Path(path).rename(bin_dir / Path(path).name)
+
+    def test_only_true_copies_go_to_the_bin(self):
+        payload = self.api._scan_sync(self.root)
+        ids = {f["name"]: f["id"] for f in payload["files"]}
+        kept, copy = ids["cours_reseaux.pdf"], ids["cours_reseaux (copie).pdf"]
+        with mock.patch.object(webapi.trash, "send_to_trash", side_effect=self.fake_bin) as sent:
+            for pair in ({"id": ids["photo.jpg"], "keep": kept}, {"id": kept, "keep": kept},
+                         {"id": 99, "keep": kept}, {"id": copy, "keep": -1}, {"id": copy}, {"id": "0", "keep": kept}):
+                self.assertEqual(self.api._trash_sync([pair])["removed"], [], pair)
+            # Les deux exemplaires dans le même lot : aucun ne part.
+            both = self.api._trash_sync([{"id": copy, "keep": kept}, {"id": kept, "keep": copy}])
+            self.assertEqual((both["removed"], len(both["skipped"])), ([], 2))
+            sent.assert_not_called()
+            result = self.api._trash_sync([{"id": copy, "keep": kept}])
+        self.assertEqual((result["removed"], result["size"], result["skipped"]), ([copy], 2048, []))
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()),
+                         ["cours_reseaux.pdf", "facture.pdf.exe", "photo.jpg", "vieux"])
+        # Le numéro des autres fichiers n'a pas bougé, et le rapport ne cite plus la copie.
+        moved = self.api._apply_sync([{"id": ids["photo.jpg"], "dest": "Images"}])
+        self.assertTrue(moved["changed"][0]["path"].endswith("photo.jpg"))
+        self.api.export_reports()
+        self.assertNotIn("(copie)", (self.out / "inventory.csv").read_text(encoding="utf-8-sig"))
+        self.assertEqual(json.loads((self.out / "summary.json").read_text(encoding="utf-8"))["files_scanned"], 4)
+
+    def test_a_copy_in_a_project_stays(self):
+        project = self.root / "appli"
+        project.mkdir()
+        (project / "package.json").write_text("{}", encoding="utf-8")
+        (project / "logo.pdf").write_bytes(b"a" * 2048)
+        payload = self.api._scan_sync(self.root)
+        ids = {f["name"]: f["id"] for f in payload["files"]}
+        with mock.patch.object(webapi.trash, "send_to_trash") as sent:
+            result = self.api._trash_sync([{"id": ids["logo.pdf"], "keep": ids["cours_reseaux.pdf"]}])
+        self.assertEqual((result["removed"], result["skipped"][0]["reason"]), ([], "laissé en place (projet)"))
+        sent.assert_not_called()
+
     def test_prefs_roundtrip_and_system_shape(self):
-        self.assertEqual(webapi.load_prefs(), {"theme": "auto", "system_accent": False})
+        self.assertEqual(webapi.load_prefs(), {"theme": "auto", "system_accent": False, "language": "auto"})
         self.api.set_prefs(theme="dark", system_accent=True)
-        self.assertEqual(webapi.load_prefs(), {"theme": "dark", "system_accent": True})
+        self.assertEqual(webapi.load_prefs(), {"theme": "dark", "system_accent": True, "language": "auto"})
         # valeur invalide ignorée
-        self.api.set_prefs(theme="nimporte")
-        self.assertEqual(webapi.load_prefs()["theme"], "dark")
+        self.api.set_prefs(theme="nimporte", language="klingon")
+        self.assertEqual(webapi.load_prefs(), {"theme": "dark", "system_accent": True, "language": "auto"})
         system = webapi.detect_system()
         self.assertEqual(set(system), {"theme", "accent", "desk"})
         self.assertIn(system["theme"], (None, "light", "dark"))
@@ -250,7 +302,8 @@ class PageTest(unittest.TestCase):
     def test_every_element_used_by_the_script_exists(self):
         html = (webapi.WEBUI / "registre.html").read_text(encoding="utf-8")
         script = (webapi.WEBUI / "registre.js").read_text(encoding="utf-8")
-        ids = set(re.findall(r'id="([\w-]+)"', html + script))
+        ids = set(re.findall(r"""id="([\w-]+)"|pick\('([\w-]+)'""", html + script))
+        ids = {name for pair in ids for name in pair if name}
         self.assertEqual(set(re.findall(r"\$\('#([\w-]+)'\)", script)) - ids, set())
 
     def test_script_does_not_overwrite_the_browser_bridge(self):

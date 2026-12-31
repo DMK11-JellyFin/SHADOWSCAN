@@ -89,7 +89,7 @@ class ScannerTests(unittest.TestCase):
             with mock.patch.object(scanner.os, "scandir", scandir):
                 records, errors = scan_directory(root)
             self.assertEqual([r["name"] for r in records], ["a.txt"])
-            self.assertEqual(errors, [{"path": str(root / "secret"), "error": "Accès refusé"}])
+            self.assertEqual(errors, [{"path": str(root / "secret"), "error": "accès refusé"}])
 
     def test_hard_links_are_not_reclaimable_duplicates(self):
         with tempfile.TemporaryDirectory() as directory:

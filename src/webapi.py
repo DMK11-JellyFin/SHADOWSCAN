@@ -13,8 +13,9 @@ import threading
 import time
 from pathlib import Path
 
-from src import __version__, organizer, titlebar
+from src import __version__, i18n, organizer, titlebar, trash
 from src.analyzer import DECEPTIVE_REASONS, analyze_files, deceptive_kind
+from src.i18n import describe, mark, tr
 from src.reporter import write_reports
 from src.scanner import scan_directory
 from src.system import (
@@ -35,9 +36,13 @@ from src.system import (
 )
 
 WEBUI = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)) / "src" / "webui"
-BUSY = {"error": "Une tâche est déjà en cours."}
-NO_SCAN = {"error": "Analysez d'abord un dossier."}
+BUSY = mark("Une tâche est déjà en cours.")
+NO_SCAN = mark("Analysez d'abord un dossier.")
 ROWS_PER_CALL = 4000
+
+
+def _error(text: str, **values) -> dict:
+    return {"error": tr(text, **values)}
 
 
 class RegistreApi:
@@ -47,8 +52,11 @@ class RegistreApi:
     publics, et un simple `root` public offrirait root.unlink() ou root.rename() au JS.
 
     Les tâches longues tournent en thread et rappellent la page via window.evaluate_js :
-    __scanProgress/__scanDone, __planProgress/__planDone, __applyProgress/__applyDone.
+    __scanProgress/__scanDone, __planProgress/__planDone, __applyProgress/__applyDone, __trashProgress/__trashDone.
     Sans fenêtre (tests), les rappels sont ignorés et les méthodes *_sync font le travail.
+
+    Un message passager arrive traduit. Ce qui reste affiché (types, raisons, erreurs de lecture) arrive en
+    français, et la page le traduit : elle peut ainsi changer de langue sans refaire l'analyse.
     """
 
     def __init__(self, folder, output, calculate_hash=True, recursive=False, url=None, model="", source="rules",
@@ -72,6 +80,7 @@ class RegistreApi:
         self._scan_stop = threading.Event()
         self._plan_stop = threading.Event()
         self._apply_stop = threading.Event()
+        self._trash_stop = threading.Event()
         self._lock = threading.Lock()
         self._busy = False
 
@@ -89,7 +98,7 @@ class RegistreApi:
             try:
                 payload = work()
             except Exception as exc:  # noqa: BLE001 - l'erreur est montrée dans la page
-                payload = {"error": getattr(exc, "strerror", None) or str(exc) or type(exc).__name__}
+                payload = {"error": tr(describe(exc))}
             # Libérer avant d'émettre : la page enchaîne aussitôt (scan -> plan),
             # sinon elle reçoit « une tâche est déjà en cours ».
             self._busy = False
@@ -111,7 +120,7 @@ class RegistreApi:
                 "url": self._url, "recursive": self._recursive, "model": self._model, "source": self._source,
                 "useLibraries": self._use_libraries, "titlebar": bool(self._hwnd),
                 "autoscan": self._autoscan, "version": __version__, "places": known_folders(),
-                "prefs": load_prefs(), "system": detect_system()}
+                "prefs": load_prefs(), "system": detect_system(), "lang": i18n.language()}
 
     def window_command(self, name):
         """Boutons de la barre de titre dessinée par la page."""
@@ -119,22 +128,25 @@ class RegistreApi:
             # Un instant plus tard : la page doit recevoir la réponse avant que la fenêtre ne se ferme.
             threading.Timer(0.03, titlebar.command, (self._hwnd, name)).start()
 
-    def set_prefs(self, theme=None, system_accent=None):
+    def set_prefs(self, theme=None, system_accent=None, language=None):
         prefs = load_prefs()
         if theme in ("auto", "light", "dark"):
             prefs["theme"] = theme
         if system_accent is not None:
             prefs["system_accent"] = bool(system_accent)
+        if language in ("auto", *i18n.LANGUAGES):
+            prefs["language"] = language
+            i18n.set_language(language)
         save_prefs(prefs)
-        return prefs
+        return {**prefs, "lang": i18n.language()}
 
     def set_settings(self, url=None, output=None, calculate_hash=None, recursive=None, model=None, source=None,
                      libraries=None):
         if url is not None:
             url = url.strip() or organizer.DEFAULT_URL
             if not organizer.is_local_url(url):
-                return {"error": "L'adresse d'Ollama doit rester sur cette machine (localhost ou 127.0.0.1) : "
-                                 "les noms de fichiers ne doivent pas la quitter."}
+                return _error("L'adresse d'Ollama doit rester sur cette machine (localhost ou 127.0.0.1) : "
+                              "les noms de fichiers ne doivent pas la quitter.")
             self._url = url
         if output and output.strip():
             self._output = str(Path(output.strip()).expanduser())
@@ -177,9 +189,9 @@ class RegistreApi:
     def scan(self, folder=None):
         root = Path(folder or self._folder).expanduser()
         if not root.is_dir():
-            return {"error": f"Ce dossier n'existe pas ou n'est pas accessible : {root}"}
+            return _error("Ce dossier n'existe pas ou n'est pas accessible : {path}", path=root)
         if not self._acquire():
-            return BUSY
+            return _error(BUSY)
         self._folder = str(root)
         self._remember()
         self._scan_stop.clear()
@@ -288,18 +300,18 @@ class RegistreApi:
     # --- plan de rangement ---
     def plan(self, source="rules", model=""):
         if self._root is None:
-            return NO_SCAN
+            return _error(NO_SCAN)
         reason = organizer.is_protected_root(self._root)
         if reason:
-            return {"error": reason, "refused": True}
+            return {**_error(reason), "refused": True}
         if source == "llm":
             if not model:
-                return {"error": "Aucun modèle Ollama sélectionné."}
+                return _error("Aucun modèle Ollama sélectionné.")
             if not organizer.is_local_url(self._url):
-                return {"error": "L'adresse d'Ollama doit rester locale (localhost ou 127.0.0.1). "
-                                 "Les noms de fichiers ne doivent pas quitter la machine."}
+                return _error("L'adresse d'Ollama doit rester sur cette machine (localhost ou 127.0.0.1) : "
+                              "les noms de fichiers ne doivent pas la quitter.")
         if not self._acquire():
-            return BUSY
+            return _error(BUSY)
         self._plan_stop.clear()
         self._run("__planDone", lambda: self._plan_work(source, model))
         return {"started": True}
@@ -341,18 +353,18 @@ class RegistreApi:
             return {"models": [{**m, "loaded": m["name"] in loaded} for m in organizer.installed_models(self._url)],
                     "memory": available_memory()}
         except Exception as exc:  # noqa: BLE001
-            return {"models": [], "error": getattr(exc, "strerror", None) or str(exc)}
+            return {"models": [], "error": tr(describe(exc))}
 
     # --- application / annulation ---
     def apply(self, moves):
         """moves : [{"id": n, "dest": "Dossier"}]. Les chemins viennent du scan, jamais de la page."""
         if self._root is None:
-            return NO_SCAN
+            return _error(NO_SCAN)
         reason = organizer.is_protected_root(self._root)
         if reason:
-            return {"error": reason}
+            return _error(reason)
         if not self._acquire():
-            return BUSY
+            return _error(BUSY)
         self._apply_stop.clear()
         self._run("__applyDone", lambda: self._apply_sync(moves, progress=True))
         return {"started": True}
@@ -386,11 +398,67 @@ class RegistreApi:
             self._records[i].update(path=str(new), name=new.name)
             changed.append({"id": i, "path": str(new), "name": new.name, "dir": self._rel_dir(str(new))})
         if changed:
-            self._analysis = analyze_files(self._records)
+            self._analysis = analyze_files(self._present())
         return {"moved": sorted(result["moved_paths"]), "changed": changed,
                 "skipped": [{"path": p, "reason": r} for p, r in result["skipped"]],
                 "journal": Path(result["journal"]).name, "file": result["journal"],
                 "cancelled": self._apply_stop.is_set()}
+
+    # --- copies à la Corbeille ---
+    def trash(self, pairs):
+        """pairs : [{"id": copie, "keep": exemplaire gardé}]. Les chemins viennent du scan, jamais de la page."""
+        if self._root is None:
+            return _error(NO_SCAN)
+        reason = organizer.is_protected_root(self._root)
+        if reason:
+            return _error(reason)
+        if not self._acquire():
+            return _error(BUSY)
+        self._trash_stop.clear()
+        self._run("__trashDone", lambda: self._trash_sync(pairs, progress=True))
+        return {"started": True}
+
+    def cancel_trash(self):
+        self._trash_stop.set()
+        return {"ok": True}
+
+    def _present(self) -> list[dict]:
+        """Fichiers inventoriés, sans les copies parties à la Corbeille. Leur numéro reste pris : la page s'en sert."""
+        return [r for r in self._records if not r.get("trashed")]
+
+    def _trash_sync(self, pairs, progress=False):
+        def known(index):
+            return isinstance(index, int) and 0 <= index < len(self._records)
+
+        todo = [(m["id"], m["keep"]) for m in pairs if known(m.get("id")) and known(m.get("keep"))]
+        leaving = {copy for copy, _ in todo}  # un exemplaire gardé ne peut pas partir dans le même lot
+        removed, skipped, locks, size, last = [], [], {}, 0, 0.0
+        for done, (i, k) in enumerate(todo, 1):
+            if self._trash_stop.is_set():
+                break
+            copy, kept = self._records[i], self._records[k]
+            try:
+                if i == k or k in leaving or not copy["sha256"] or copy["sha256"] != kept["sha256"]:
+                    raise OSError(tr("ce n'est pas une copie"))
+                home = next((base for base in (self._root, *self._libraries.values())
+                             if base in Path(copy["path"]).parents), self._root)
+                reason = organizer.lock_reason(home, copy["path"], locks)
+                if reason:
+                    raise OSError(tr("laissé en place ({reason})", reason=tr(reason)))
+                trash.trash_copy(copy["path"], kept["path"], self._trash_stop)
+                copy["trashed"] = True
+                removed.append(i)
+                size += copy["size_bytes"]
+            except trash.Stopped:
+                break
+            except OSError as exc:
+                skipped.append({"path": copy["path"], "reason": tr(describe(exc))})
+            if progress and (time.monotonic() - last > 0.1 or done == len(todo)):
+                last = time.monotonic()
+                self._emit("__trashProgress", {"done": done, "total": len(todo)})
+        if removed:
+            self._analysis = analyze_files(self._present())
+        return {"removed": removed, "size": size, "skipped": skipped, "cancelled": self._trash_stop.is_set()}
 
     def undo(self, file=None):
         """Annule un rangement (le dernier par défaut)."""
@@ -400,13 +468,13 @@ class RegistreApi:
         else:  # la page ne peut désigner qu'un journal que history() lui a montré
             path = next((p for p in organizer._journal_files(dirs) if str(p) == file or str(p.resolve()) == file), None)
         if path is None:
-            return {"error": "Aucun rangement à annuler."}
+            return _error("Aucun rangement à annuler.")
         if not self._acquire():
-            return BUSY
+            return _error(BUSY)
         try:
             result = organizer.undo_journal(path)
         except (OSError, ValueError) as exc:
-            return {"error": f"Journal illisible : {exc}"}
+            return _error("Journal illisible : {reason}", reason=tr(describe(exc)))
         finally:
             self._busy = False
         return {"restored": result["restored"],
@@ -418,12 +486,12 @@ class RegistreApi:
     # --- rapports / divers ---
     def export_reports(self):
         if not self._analysis:
-            return NO_SCAN
+            return _error(NO_SCAN)
         out = Path(self._output).expanduser().resolve()
         try:
-            write_reports(self._records, self._analysis, self._errors, out)
+            write_reports(self._present(), self._analysis, self._errors, out)
         except OSError as exc:
-            return {"error": f"Impossible d'écrire les rapports : {exc.strerror or exc}"}
+            return _error("Impossible d'écrire les rapports : {reason}", reason=tr(describe(exc)))
         return {"output": str(out)}
 
     def reveal(self, path):
@@ -431,14 +499,14 @@ class RegistreApi:
         if not target.exists():
             target = target.parent
         if not target.is_dir() and not target.is_file():
-            return {"error": "Ce fichier n'est plus là. Relancez l'analyse."}
+            return _error("Ce fichier n'est plus là. Relancez l'analyse.")
         try:
             if target.is_dir():
                 open_in_system(target)
             else:
                 reveal(target)
         except OSError as exc:
-            return {"error": f"Impossible d'ouvrir le dossier : {exc.strerror or exc}"}
+            return _error("Impossible d'ouvrir le dossier : {reason}", reason=tr(describe(exc)))
         return {"ok": True}
 
 
@@ -456,12 +524,18 @@ def load_page(own_titlebar=False) -> str:
         data = base64.b64encode((WEBUI / match.group(1)).read_bytes()).decode("ascii")
         return f"url(data:font/woff2;base64,{data})"
 
+    def script(value):  # « < » écrit autrement : aucun texte ne peut refermer la balise <script>
+        return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
+
     css = re.sub(r"url\((fonts/[\w.-]+)\)", font, read("registre.css"))
-    page = read("registre.html")
+    page = read("registre.html").replace('lang="fr"', f'lang="{i18n.language()}"', 1)
+    code = (read("registre.js")
+            .replace("/*LANGUAGES*/{}", script({k: name for k, (name, _) in i18n.LANGUAGES.items()}))
+            .replace("/*CATALOGS*/{}", script({k: i18n.catalog(k) for k in i18n.LANGUAGES})))
     if own_titlebar:
         page = page.replace('data-state="empty"', 'data-state="empty" data-titlebar', 1)
     return (page.replace("/*CSS*/", css)
-            .replace("/*SCENE*/", read("scene.js")).replace("/*JS*/", read("registre.js"))
+            .replace("/*SCENE*/", read("scene.js")).replace("/*JS*/", code)
             .replace("{{nonce}}", secrets.token_urlsafe(16)))
 
 
@@ -474,9 +548,8 @@ def launch_web(folder=None, output=None, calculate_hash=None, autoscan=False):
         import webview
     except ImportError:
         extra = "[qt]" if sys.platform.startswith("linux") else ""
-        print("pywebview n'est pas installé. Installez-le avec :\n"
-              f'    pip install "pywebview{extra}"\n'
-              "L'ancienne interface reste disponible avec --gui.")
+        print(tr("pywebview n'est pas installé. Installez-le avec :"), f'    pip install "pywebview{extra}"',
+              tr("L'ancienne interface reste disponible avec --gui."), sep="\n")
         return 1
     saved = load_settings()
     folder = folder or saved.get("folder")

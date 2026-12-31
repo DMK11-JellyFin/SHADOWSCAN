@@ -193,7 +193,8 @@ body:has([data-win=close]:hover) .eye{fill:#fff;scale:1 1.35}
 #cat{width:42%}
 #model{flex:1}
 .note{margin:0 20px 10px;padding:10px 14px;background:var(--raised)}
-.note .btn{margin-top:8px;background:var(--paper)}
+.note .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:8px}
+.note .btn:not(.quiet){background:var(--paper)}
 .head,.row{display:flex;align-items:center;gap:12px;padding:0 20px}
 .head{height:32px;color:var(--soft);font-size:13px;border-bottom:2px solid var(--rule);margin-right:var(--bar,0px);flex:none}
 .head button:not(.box):hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
@@ -259,6 +260,9 @@ dialog input[type=text],dialog select{width:100%}
 dialog .check{display:flex;gap:10px;align-items:flex-start;font-weight:500}
 dialog .check input{width:18px;height:18px;flex:none;margin-top:2px;accent-color:var(--go)}
 dialog .check small,dialog .help{display:block;color:var(--soft);font-size:13px;font-weight:400}
+.pairs{margin:14px -10px 4px;padding:2px 10px;background:var(--raised);max-height:300px;overflow:auto}
+dialog .pairs .check{margin:0;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+dialog .pairs .check:last-child{border:0}
 dialog .pair{display:flex;gap:8px}
 dialog .pair input{flex:1}
 dialog .err{color:var(--alert);min-height:1.45em;margin:6px 0 0}
@@ -299,7 +303,8 @@ kbd{font:inherit;font-size:13px;border:1.5px solid var(--edge);padding:0 6px}
 [data-flat] body{--panel:56vw}
 [data-flat][data-state=empty] .wordmark{display:block;color:var(--ink);font:400 clamp(56px,13vw,170px)/.98 Titre,sans-serif;margin-bottom:4vh}
 
-@media(max-width:1000px){.top .btn{font-size:14px;padding:0 7px}.win button{width:36px}.views button{padding:8px 11px 10px;font-size:14px}.folder .btn.quiet{display:none}#place b{font-size:21px}}
+@media(max-width:1200px){.top{padding-left:8px}.top .btn{font-size:14px;padding:0 5px}.win button{width:34px}}
+@media(max-width:1000px){.views button{padding:8px 11px 10px;font-size:14px}.folder .btn.quiet{display:none}#place b{font-size:21px}}
 @media(max-height:680px){.sheet{padding-top:48px}.top,.drag{height:42px}.foot{padding:9px 20px 22px}.foot p{margin-bottom:7px}.foot #where{margin-bottom:9px}#apply{padding:9px 14px 11px}.hero{top:42px;padding:8px 14px 10px}.tab{top:8px}
   [data-state=empty] .places{gap:18px;margin:18px 0 20px}.places button{padding:7px 12px 8px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

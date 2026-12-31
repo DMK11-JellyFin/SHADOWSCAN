@@ -8,11 +8,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-CAT_LABELS = {"Documents": "Documents", "Images": "Images", "Videos": "Vidéos", "Audio": "Audio",
-              "Archives": "Archives", "Executables": "Programmes", "Code": "Code",
-              "Spreadsheets": "Tableurs", "Other": "Autres"}
+from src.i18n import LANGUAGES, mark
 
-DEFAULT_PREFS = {"theme": "auto", "system_accent": False}
+CAT_LABELS = {"Documents": mark("Documents"), "Images": mark("Images"), "Videos": mark("Vidéos"),
+              "Audio": mark("Audio"), "Archives": mark("Archives"), "Executables": mark("Programmes"),
+              "Code": mark("Code"), "Spreadsheets": mark("Tableurs"), "Other": mark("Autres")}
+
+DEFAULT_PREFS = {"theme": "auto", "system_accent": False, "language": "auto"}
 _IS_WINDOWS = sys.platform.startswith("win")
 
 
@@ -106,8 +108,8 @@ _KNOWN_FOLDER_IDS = {
 _XDG_KEYS = {"Téléchargements": ("XDG_DOWNLOAD_DIR", "Downloads"), "Bureau": ("XDG_DESKTOP_DIR", "Desktop"),
              "Documents": ("XDG_DOCUMENTS_DIR", "Documents"), "Images": ("XDG_PICTURES_DIR", "Pictures"),
              "Vidéos": ("XDG_VIDEOS_DIR", "Videos"), "Musique": ("XDG_MUSIC_DIR", "Music")}
-PLACES = ("Téléchargements", "Bureau", "Documents", "Images")  # proposés à l'analyse
-LIBRARIES = ("Documents", "Images", "Vidéos", "Musique")  # où ranger, au choix, hors du dossier analysé
+PLACES = (mark("Téléchargements"), mark("Bureau"), "Documents", "Images")  # proposés à l'analyse
+LIBRARIES = ("Documents", "Images", mark("Vidéos"), mark("Musique"))  # où ranger, au choix, hors du dossier analysé
 
 
 def _windows_known_folder(guid: str) -> Path | None:
@@ -214,6 +216,8 @@ def load_prefs() -> dict:
         prefs["theme"] = data["theme"]
     if isinstance(data.get("system_accent"), bool):
         prefs["system_accent"] = data["system_accent"]
+    if data.get("language") in LANGUAGES:
+        prefs["language"] = data["language"]
     return prefs
 
 
