@@ -1,6 +1,6 @@
 # Changelog
 
-## [Non publié]
+## [2.0.1] — 2026-12-31
 
 - La page suit la fenêtre quand on l'étire par un bord ou un coin. Pendant le geste, la scène est dessinée un peu moins
   finement et rien n'est refait ; elle redevient nette dès qu'on s'arrête. Avant, l'intérieur arrivait en retard.
