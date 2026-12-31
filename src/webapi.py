@@ -126,7 +126,7 @@ class RegistreApi:
                 "url": self._url, "recursive": self._recursive, "model": self._model, "source": self._source,
                 "useLibraries": self._use_libraries, "titlebar": self._bar.KIND if self._handle else "",
                 "autoscan": self._autoscan, "version": __version__, "places": known_folders(),
-                "mine": self._mine, "spots": LIBRARIES,
+                "mine": self._mine, "spots": LIBRARIES, "cat": load_settings().get("cat", False),
                 "prefs": load_prefs(), "system": detect_system(), "lang": i18n.language()}
 
     def window_command(self, name):
@@ -150,6 +150,10 @@ class RegistreApi:
             i18n.set_language(language)
         save_prefs(prefs)
         return {**prefs, "lang": i18n.language()}
+
+    def adopt(self):
+        """La créature de l'accueil a été trouvée : elle reste, et n'a plus peur de la lampe."""
+        save_settings(cat=True)
 
     def set_settings(self, url=None, output=None, calculate_hash=None, recursive=None, model=None, source=None,
                      libraries=None):

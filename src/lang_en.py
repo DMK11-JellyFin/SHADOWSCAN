@@ -19,6 +19,8 @@ TEXTS = {
         "Every file gets a suggested destination. You check, then you move. "
         "Every move can be undone, and nothing is ever erased for good.",
     "Quel dossier mettre en ordre ?": "Which folder needs tidying?",
+    "Grrr !": "Grrr!",
+    "Bon. Mon ombre m'a trahi.": "Fine. My shadow gave me away.",
     "Un autre dossier": "Another folder",
     "Parcourir l'ordinateur": "Browse the computer",
     "Date": "Date",

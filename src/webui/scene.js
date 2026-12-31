@@ -6,9 +6,9 @@ const scene=(()=>{
   const canvas=document.querySelector('#scene');
   const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'low-power'});
   const still=matchMedia('(prefers-reduced-motion: reduce)');
-  const MAX=1500,FLOATS=12,JITTER=4,LAMP_Z=5.2,FOV=.42,TILTS={word:1.36,count:1.36,files:.95};
+  const MAX=1500,FLOATS=12,JITTER=4,LAMP_Z=5.2,FOV=.42,TILTS={word:1.36,count:1.36,beast:1.36,files:.95};
   const none=()=>{};
-  const off={ok:false,word:none,count:none,show:none,mark:none,look:none,theme:none,inset:none,stretch:none,pick:()=>null,hop:none,spin:none,yield:none,onlabels:none,onplace:none,onlight:none};
+  const off={ok:false,word:none,count:none,show:none,mark:none,look:none,theme:none,inset:none,stretch:none,pick:()=>null,hop:none,spin:none,yield:none,poke:none,tame:none,onlabels:none,onplace:none,onlight:none,onplay:none};
   if(!gl)return off;
 
   // ---------- nuanceurs ----------
@@ -47,10 +47,10 @@ in vec3 vP,vN;in vec4 vC;in float vGhost,vLow;
 void main(){vec3 n=normalize(vN),c=far(vP)*(.8+.45*n.z)+vec3(.05,.045,.06)*(1.-n.z);
   for(int i=0;i<3;i++){float w=dot(n,normalize(uL[i]-vP));c+=uC[i]*fall(uL[i],vP)*mix(pow(max(w*.5+.56,0.),3.2)*1.25,1.2*smoothstep(-.1,.35,w),n.z);}
   c*=vC.rgb*mix(.5,1.,smoothstep(0.,.6,vLow));c+=vC.rgb*vC.a;
-  o=vec4(tone(c),mix(1.,.42,vGhost));}`);
+  o=vec4(tone(c),mix(1.,.42,step(.5,vGhost)));}`);
   const shadeP=()=>program(TILE+`
 uniform vec3 uLamp;
-void main(){vec3 n,p=world(n);float z=min(max(p.z,0.),uLamp.z*.86);
+void main(){vec3 n,p=world(n);float z=min(max(p.z,0.),uLamp.z*.86)*max(0.,1.-iB.w*4.);
   gl_Position=iB.w>.5||iB.z<.02?vec4(2.,2.,2.,1.):proj(vec3(uLamp.xy+(p.xy-uLamp.xy)*uLamp.z/(uLamp.z-z),0.));}`,OUT+`void main(){o=vec4(1.);}`);
   const beastP=()=>program(HEAD+`
 layout(location=0) in vec3 aPos;layout(location=2) in vec4 iA;layout(location=3) in vec4 iB;uniform vec3 uLamp;uniform float uBlink;`+PROJ+`
@@ -86,6 +86,15 @@ void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.
     for(const [a,l] of [[-.5,.5],[-.12,.68],[.26,.66],[.66,.48]]){const x=m*(1.28+a*.24),y=2.02;poly(beast,[[x-.075,y,1],[x+.075,y,1],[x+m*Math.sin(a)*l,y+Math.cos(a)*l,1.25]])}
     poly(eyes,[[m*.07,2.03],[m*.2,1.98],[m*.32,2.2],[m*.2,2.14]]);
   }
+  // Un chat assis : son ombre à lui, pour qui saura le trouver.
+  const cat=[],catEyes=[],oval=(x,y,a,b,n=18)=>Array.from({length:n},(_,i)=>[x+Math.cos(i/n*6.283)*a,y+Math.sin(i/n*6.283)*b]);
+  poly(cat,[[-.62,0],[.62,0],[.7,.42],[.6,.95],[.4,1.45],[-.4,1.45],[-.6,.95],[-.7,.42]]);poly(cat,oval(0,1.92,.64,.52));
+  for(let i=0;i<9;i++){const at=k=>{const a=-1.5+k*.36,r=.62,w=.13-.007*k;return [[.78+Math.cos(a)*(r-w),.66+Math.sin(a)*(r-w),k*.11],[.78+Math.cos(a)*(r+w),.66+Math.sin(a)*(r+w),k*.11]]},[p,q]=at(i),[r,s]=at(i+1);poly(cat,[p,q,s,r])}
+  for(const m of [-1,1]){
+    poly(cat,[[m*.62,1.98],[m*.6,2.78],[m*.1,2.36]]);
+    for(const y of [1.62,1.76,1.9])poly(cat,[[m*.5,y-.03],[m*.5,y+.03],[m*1.12,y+(y-1.76)*1.1]]);
+    for(const e of [-1,1])poly(catEyes,[[m*.27+e*.035,1.8],[m*.27+e*.17,1.98],[m*.27+e*.035,2.14]]);
+  }
   const vao=(mesh,withNormals)=>{
     const v=gl.createVertexArray();gl.bindVertexArray(v);gl.bindBuffer(gl.ARRAY_BUFFER,mesh);const s=withNormals?24:12;
     gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,s,0);
@@ -101,6 +110,7 @@ void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.
       shades:[0,1,2].map(()=>({t:gl.createTexture(),f:gl.createFramebuffer()}))};
     g.tileV=instanced(vao(buffer(new Float32Array(box)),true),g.tiles);
     g.beastV=instanced(vao(buffer(new Float32Array(beast))),g.liars);g.eyesV=instanced(vao(buffer(new Float32Array(eyes))),g.liars);
+    g.catV=instanced(vao(buffer(new Float32Array(cat))),g.liars);g.catEyesV=instanced(vao(buffer(new Float32Array(catEyes))),g.liars);
   }
 
   // ---------- caméra ----------
@@ -141,7 +151,7 @@ void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.
   }
 
   // ---------- objets et mouvements ----------
-  let tiles=new Map(),order=[],labels=[],mode='',hot=null,api={ok:true,onlabels:none,onplace:none,onlight:none};
+  let tiles=new Map(),order=[],labels=[],mode='',hot=null,api={ok:true,onlabels:none,onplace:none,onlight:none,onplay:none};
   const rnd=seed=>{let s=(seed*2654435761+1)>>>0;return ()=>((s=Math.imul(s^s>>>15,2246822519)+0x9e3779b9>>>0)/4294967296)};
   // Le type donne la silhouette, la taille donne la hauteur : un gros fichier fait de l'ombre aux autres.
   const SHAPE={Documents:[.66,.2],Tableurs:[.66,.3],Images:[.82,.14],'Vidéos':[1,.34],Audio:[.24,.24],Archives:[.62,.62],Programmes:[.5,.5],Code:[.5,.16]};
@@ -158,7 +168,7 @@ void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.
     list.forEach((p,i)=>{
       let t=tiles.get(p.id);
       if(!t){t={id:p.id,now:null,bob:p.id*1.7};tiles.set(p.id,t)}
-      keep.add(p.id);Object.assign(t,{ghost:p.ghost||0,liar:p.liar||0,item:p.item});
+      keep.add(p.id);Object.assign(t,{ghost:p.ghost||0,liar:p.liar||0,item:p.item,l:p.l,u:p.u,v:p.v,eye:p.eye,wild:p.wild});
       const o=t.now||p,wait=Math.min(1,Math.hypot(o.x-c[0],o.y-c[1])/16)*stagger+((i*37)%17)/17*.12;
       send(t,{x:p.x,y:p.y,r:p.r||0,w:p.w,d:p.d,h:p.h,sc:1,glow:0},wait,dur*(.85+((i*53)%19)/19*.3),hop*(.7+((i*29)%13)/13*.6));
     });
@@ -178,21 +188,138 @@ void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.
       const lift=(t.up=(t.up||0)+((sel?.55:0)-(t.up||0))*.2);if(Math.abs(lift-(sel?.55:0))>.01)live=true;
       data[j]=q.x;data[j+1]=q.y;data[j+2]=(q.z||0)+(ghost?.3+.1*Math.sin(clock*1.6+t.bob):0)+lift;data[j+3]=q.r+(ghost?Math.sin(clock*.7+t.bob)*.12:0);
       data[j+4]=q.w*q.sc;data[j+5]=q.d*q.sc;data[j+6]=q.h*q.sc*flat;data[j+7]=ghost?1:0;
-      const c=sel?tint.pick:tint.tile;data[j+8]=c[0];data[j+9]=c[1];data[j+10]=c[2];data[j+11]=sel?.12:0;n++;
+      const c=sel?tint.pick:tint.tile;data[j+8]=c[0];data[j+9]=c[1];data[j+10]=c[2];data[j+11]=sel?.12:0;n++;if(mode!=='files')play(t,q,j);
       if(t.liar&&lit&&m<64&&q.sc>.5){liars.set([q.x,q.y,0,0,Math.min(1.35,Math.max(.62,q.w*1.5))*q.sc,0,0,0,0,0,0,0],m*FLOATS);m++}
     }
-    count=n;liarCount=m;if(live)order=[...tiles.values()];return live;
+    count=n;liarCount=m;if(hide.waves.length||hide.open>.01||mode==='beast'&&(clock<hide.born+8||clock<hide.joy))live=true;if(live)order=[...tiles.values()];return live;
   }
   let count=0,liarCount=0;
   // Sur l'accueil, une créature sort de l'ombre du titre, du côté le plus sombre. Elle fuit la lumière.
   const den={x:0,y:0,k:0,at:3,half:0};
   function lurk(dt){
-    if(mode!=='word'||still.matches||!field)return 0;
-    const calm=clock>den.at&&Math.hypot(light.at[0]-den.x,light.at[1]-den.y)>5;
+    if(!field||mode!=='word'&&mode!=='beast')return 0;
+    if(mode==='beast'||hide.at>=0||hide.next>=0||hide.open>.01)return seek(dt);
+    if(still.matches)return 0;
+    const hint=!hide.tame&&clock>hide.tease; // de temps en temps, un indice : une lettre vous regarde un instant
+    if(hint&&den.k<.02){disturb(away(...light.at),0,2.4);return 0}
+    const calm=!hint&&clock>den.at&&Math.hypot(light.at[0]-den.x,light.at[1]-den.y)>(hide.tame?3:5); // apprivoisée, elle laisse approcher
     den.k+=((calm?1:0)-den.k)*(1-Math.exp(-dt*(calm?1.5:9)));
     if(!calm&&den.k<.02&&clock>den.at){den.at=clock+1+Math.random()*3;den.x=field.x+(light.at[0]>field.x?-1:1)*den.half}
     if(den.k<.02)return 0;
+    if(den.k>.3)den.seen=clock;
     liars.set([den.x,den.y,0,0,den.k*1.4],0);return 1;
+  }
+
+  // ---------- cache-cache ----------
+  // Un clic sur le titre dérange la créature : une lettre ouvre les yeux. Dénichée, elle file derrière une autre ; la
+  // troisième fois, le titre entier devient elle. Mais ici l'ombre ne ment jamais, et la sienne est celle d'un chat.
+  const hide={at:-1,next:-1,when:0,until:0,open:0,found:0,tame:false,letters:[],waves:[],tease:9,stay:7,born:0,step:0,hold:0,leave:0,eyes:5.5,mood:0,joy:0,glance:0,fold:0,x:0,y:0,s:1,want:0};
+  const wave=(x,y,k)=>{if(!still.matches)hide.waves=[...hide.waves.slice(-3),{x,y,k,t:clock}]};
+  // Cherche dans chaque lettre où poser deux yeux : la place la mieux remplie, plutôt en haut et ni serrée ni trop large.
+  const EYE=[[-2,-1],[-1,-1],[-2,0],[-1,0],[0,0],[-1,1],[0,1],[1,1]];
+  function haunt(list){
+    const L=hide.letters=[];
+    for(const p of list){const l=L[p.l]||(L[p.l]={x0:1e9,x1:-1e9,y0:1e9,y1:-1e9,u0:1e9,u1:-1,v0:1e9,v1:-1,at:new Map()});
+      l.x0=Math.min(l.x0,p.x);l.x1=Math.max(l.x1,p.x);l.y0=Math.min(l.y0,p.y);l.y1=Math.max(l.y1,p.y);
+      l.u0=Math.min(l.u0,p.u);l.u1=Math.max(l.u1,p.u);l.v0=Math.min(l.v0,p.v);l.v1=Math.max(l.v1,p.v);l.at.set(p.u*99+p.v,p)}
+    for(const l of L){
+      const mid=(l.u0+l.u1)/2,w=l.u1-l.u0,h=l.v1-l.v0;let best=null;
+      for(let v=l.v0+1;v<l.v1;v++)for(let d=3;d<w/2;d++){
+        const cells=[-1,1].flatMap(m=>EYE.map(([a,b])=>l.at.get(Math.round(mid+m*(d-a))*99+v+b)).filter(Boolean));
+        const good=cells.length*3-Math.abs(d-w*.3)*1.5-Math.abs(v-l.v0-h*.3)*.8;if(!best||good>best.good)best={good,cells}}
+      if(best)for(const p of best.cells)p.eye=1;
+      l.x=(l.x0+l.x1)/2;l.y=(l.y0+l.y1)/2;
+    }
+  }
+  const away=(x,y)=>{const far=hide.letters.map((l,i)=>[Math.hypot(l.x-x,l.y-y),i]).sort((a,b)=>b[0]-a[0]);return far.length?far[Math.floor(Math.random()*Math.ceil(far.length*.6))][1]:-1};
+  // Une lettre va ouvrir les yeux dans `wait` secondes, pour `stay` secondes.
+  function disturb(i,wait,stay=7){hide.next=i;hide.when=clock+(still.matches?-1:wait);hide.stay=stay;hide.tease=clock+20+Math.random()*15}
+  // L'ombre qui sort de la lettre habitée, puis celle du monstre.
+  function seek(dt){
+    const soft=k=>still.matches?1:1-Math.exp(-dt*k);
+    if(mode==='beast'){
+      // Il rugit ; son ombre se retire sous lui, puis revient, et c'est un chat ; il la regarde ; il s'adoucit.
+      const age=still.matches?99:clock-hide.born,past=at=>age>at?1:0;
+      if(hide.step===0&&age>1.35){hide.step=1;wave(hide.x,hide.y,1.4);light.extra=still.matches?0:3;api.onplay('roar')}
+      if(hide.step===1&&age>5){hide.step=2;wave(hide.x,hide.y,.6);api.onplay('caught')}
+      if(hide.step===2&&!still.matches&&clock>hide.leave){hide.step=3;api.onplay('home')}
+      hide.fold+=(past(2.5)-hide.fold)*soft(6);den.k+=(past(2.9)-den.k)*soft(3.2);
+      hide.glance+=((age>3.7&&age<5.2&&!still.matches?1:0)-hide.glance)*soft(9);hide.mood+=(past(5)-hide.mood)*soft(5);
+      if(den.k<.02)return 0;
+      liars.set([hide.x,hide.y,0,0,den.k*hide.s*11.5],0);return 1;
+    }
+    if(hide.next>=0&&clock>hide.when){hide.at=hide.next;hide.next=-1;hide.until=clock+hide.stay}
+    if(clock>hide.until)hide.at=-1;
+    const l=hide.letters[hide.at];hide.open+=((l?1:0)-hide.open)*soft(l?11:16);
+    if(l){den.x=l.x;den.y=l.y}else den.at=Math.max(den.at,clock+3);
+    den.k=hide.open;if(den.k<.02)return 0;
+    liars.set([den.x,den.y,0,0,den.k*1.25],0);return 1;
+  }
+  // Le monstre, fait des mêmes blocs que le titre. (u, v) : place d'un bloc sur le dessin, depuis son centre, v vers le bas.
+  function monster(want){
+    let best=null;
+    for(let k=.7;k<1.6;k+=.03){
+      const w=Math.ceil(50*k),h=Math.ceil(42*k),c=pen,on=[];c.canvas.width=w;c.canvas.height=h;c.setTransform(k,0,0,k,w/2,h/2);c.lineCap='round';c.lineWidth=5;
+      const blob=f=>{c.beginPath();f();c.fill()},full=()=>{const d=c.getImageData(0,0,w,h).data;return i=>d[i*4+3]>140};
+      blob(()=>c.ellipse(0,2,14,13.5,0,0,7));blob(()=>c.roundRect(-12,3,24,14,5));
+      for(const m of [-1,1]){
+        blob(()=>c.roundRect(m*6.5-4,13,8,7,2.5));
+        blob(()=>{c.moveTo(m*13,-4);c.lineTo(m*12.5,-15.5);c.lineTo(m*3.5,-10.5)});
+        c.beginPath();c.moveTo(m*12,6);c.quadraticCurveTo(m*20,7,m*20.5,-3);c.stroke();
+      }
+      const soft=full(); // cornes et griffes rentreront quand il s'adoucira : il reste des oreilles et des pattes
+      for(const m of [-1,1]){
+        blob(()=>{c.moveTo(m*12.6,-5.5);c.quadraticCurveTo(m*20.5,-9,m*18.5,-20.5);c.quadraticCurveTo(m*15,-13.5,m*8,-12)});
+        for(const x of [-2.8,0,2.8])blob(()=>{c.moveTo(m*20.5+x-1.5,-3);c.lineTo(m*20.5+x*1.5,-10.5);c.lineTo(m*20.5+x+1.5,-3)});
+      }
+      const all=full();for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(all(y*w+x))on.push([(x+.5-w/2)/k,(y+.5-h/2)/k,!soft(y*w+x)]);
+      if(best&&on.length>want||on.length>MAX)break;best={on,k};
+    }
+    hide.eyes=Math.round(11*best.k)/best.k/2; // un nombre entier de blocs entre les yeux : ils se dessinent pareil
+    const s=hide.s=Math.min((field.y1-field.y0)*.97/41,field.w*.62/50),b=s/best.k*.93;hide.x=field.x-field.w*.15;hide.y=(field.y0+field.y1)/2;
+    return best.on.map(([u,v,wild],i)=>{const r=1-(u/14.6)**2-((v-2)/14.2)**2,r0=rnd(i+3)();
+      return {id:i,u,v,wild,eye:Math.abs(u)>14&&v>-(Math.abs(u)>17?11:4)?Math.sign(u):0,x:hide.x+u*s,y:hide.y-v*s,w:b,d:b,h:.7+.1*r0+1.5*Math.sqrt(Math.max(0,r))}});
+  }
+  const INK=[.03,.016,.055],AMBER=[1,.6,.07],ROSE=[1,.36,.55],EMBER=[1,.1,.32],IVORY=[.95,.94,.92],SKIN=[.27,.17,.52];
+  function paint(j,c,glow,h=1){data[j+8]=c[0];data[j+9]=c[1];data[j+10]=c[2];data[j+11]=look.night?glow:glow*.2;data[j+6]*=h}
+  // Yeux et bouche ne sont que des blocs qui changent de couleur : la colère incline les paupières, la douceur les ouvre.
+  function face(t,j,shut){
+    const {u,v}=t,m=hide.mood,side=Math.sign(u)||1,a=Math.abs(u)-hide.eyes,b=v+2.6,r=Math.hypot(a/3.9,b/4),joy=clock<hide.joy;
+    if(r<1){
+      if(joy){if(r>.52&&b<.4)paint(j,INK,0);return}
+      const lid=-.4-.66*a;if(b<lid-(4.6+lid)*m)return;
+      if(shut){if(b>0&&b<1.4)paint(j,INK,0);return}
+      const g=[light.at[0]-hide.x,light.at[1]-hide.y],n=Math.hypot(...g)||1,k=Math.min(1.5,n*.4)*(1-2*hide.glance)/n;
+      const p=Math.hypot((a*side-g[0]*k)/(1.2+.7*m),(b+g[1]*k-.4*(1-m))/(1.5+1.3*m));
+      p<1?paint(j,INK,0):paint(j,AMBER,.8);return;
+    }
+    const c=v-4.6;
+    if(m<.5){
+      const age=clock-hide.born,wide=.45+.55*Math.max(0,Math.min(1,(age-1.2)*5))*Math.max(.35,Math.min(1,(3.4-age)*1.5));
+      if(c>0&&(u/7.8)**2+(c/(5.6*wide))**2<1){const w=Math.abs(u);
+        Math.abs(w-4.3)>1.7-c*.55&&Math.abs(w-1.4)>1.1-c*.7?paint(j,INK,0,.4):paint(j,IVORY,.2)}
+    }else if(joy?c>-.4&&c<3.4&&(u/4.2)**2+(c/3.4)**2<1:c>-.2&&Math.abs(Math.hypot(Math.abs(u)-1.9,c)-1.9)<.62)paint(j,INK,0,joy?.6:1);
+    else if(Math.abs(u)*.8+Math.abs(c+1.1)<1.25)paint(j,ROSE,.5);
+    else if(Math.hypot(Math.abs(u)-9.8,v-3)<1.8)paint(j,ROSE,joy?.5:.15);
+  }
+  // Ce que le jeu ajoute à un bloc : les vagues d'un clic, la lettre habitée, la vie du monstre.
+  function play(t,q,j){
+    let up=0;const beat=clock%3.3,shut=beat<.12&&!still.matches;
+    for(const w of hide.waves){const age=clock-w.t,d=Math.hypot(q.x-w.x,q.y-w.y)-age*12;if(Math.abs(d)<1.7)up+=w.k*Math.cos(d*.924)**2*Math.exp(-age*2)}
+    if(mode==='word'&&t.l===hide.at&&hide.open>.01){
+      const o=hide.open;up+=o*.5;if(!still.matches){data[j]+=Math.sin(clock*43)*.03*o;data[j+1]+=Math.sin(clock*37+1)*.02*o}
+      if(t.eye&&o>.6&&!(shut&&t.u))look.night?paint(j,EMBER,1.3):paint(j,INK,0,.5);
+    }else if(mode==='beast'){
+      data[j+7]=.21*hide.fold;
+      if(t.wild)paint(j,AMBER,.35);else if(!look.night){const k=still.matches?1:Math.min(1,(clock-hide.born)/1.1);for(let i=0;i<3;i++)data[j+8+i]+=(SKIN[i]-data[j+8+i])*k} // le jour, sur un sol blanc, il lui faut sa couleur
+      if(t.wild){const k=Math.max(0,1-hide.mood*1.04);data[j+4]*=k;data[j+5]*=k;data[j+6]*=k}
+      if(!t.live&&!still.matches){
+        data[j+6]*=1+.05*Math.sin(clock*2.2);
+        if(t.eye){const m=hide.mood,a=t.eye*(.1*(1-m)*(1+Math.sin(clock*31)*.35)+m*(clock<hide.joy?.22*Math.sin(clock*15):.09*Math.sin(clock*2.6))),x=q.x-hide.x-t.eye*12*hide.s,y=q.y-hide.y+6*hide.s;data[j]-=y*a;data[j+1]+=x*a}
+      }
+      if(Math.abs(t.u)<13)face(t,j,shut);
+    }
+    data[j+2]+=up;
   }
 
   // ---------- dispositions ----------
@@ -249,8 +376,11 @@ void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.
     if(!best&&known.delete(like))return spell(text,want); // la taille retenue ne vaut plus
     if(!best||!best.on.length)return [];known.set(like,Math.max(8,best.px-2));
     const ys=best.on.map(p=>p[1]),y0=Math.min(...ys),y1=Math.max(...ys)+1,s=Math.min(field.w*.94/best.w,(field.y1-field.y0)*.8/(y1-y0));
+    pen.font=font(best.px);pen.letterSpacing=best.px*.05+'px';const line=Math.round(best.px*.98),wide=p=>pen.measureText(p).width;let letter=0;
+    const cuts=parts.map(p=>{const from=letter;letter+=p.length;return [...p].map((c,i)=>[best.w/2-wide(p)/2+wide(p.slice(0,i)),from+i])});
+    const of=(x,y)=>{let l=0;for(const [at,i] of cuts[Math.min(parts.length-1,Math.max(0,Math.floor((y-2)/line)))])if(x+.5>=at)l=i;return l};
     const cy=(field.y0+field.y1)/2;den.y=cy-(y1-y0)*s*.3;den.half=(Math.max(...best.on.filter(p=>p[1]>(y0+y1)/2).map(p=>p[0]))-best.w/2)*s*.88;den.x=field.x+(light.at[0]>field.x?-1:1)*den.half;den.k=0;den.at=clock+2.5;
-    return best.on.map(([x,y],i)=>{const r=rnd(i+3);return {id:i,x:field.x+(x+.5-best.w/2)*s,y:cy-(y+.5-(y0+y1)/2)*s,w:s*.93,d:s*.93,h:.8+r()*.1}});
+    return best.on.map(([x,y],i)=>{const r=rnd(i+3);return {id:i,l:of(x,y),u:x,v:y,x:field.x+(x+.5-best.w/2)*s,y:cy-(y+.5-(y0+y1)/2)*s,w:s*.93,d:s*.93,h:.8+r()*.1}});
   }
 
   // ---------- lumière ----------
@@ -266,7 +396,7 @@ void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.
   let busy=0,told=[-99,0],time=0,clock=0,touched=-9,last=0,busyUntil=0,raf=0,slow=0;
   function camera(u){gl.uniform3fv(u.uEye,cam.eye);gl.uniform2f(u.uTilt,cam.ct,cam.st);gl.uniform4f(u.uProj,cam.kx,cam.ky,cam.ox,cam.oy);
     gl.uniform1f(u.uTime,clock);gl.uniform4f(u.uNear,light.at[0],light.at[1],mode==='files'?.18:.5,mode==='files'?3:4)}
-  function lit(u,L){const wide=look.night&&mode==='files'; // la nuit, devant les fichiers, la lampe porte plus loin
+  function lit(u,L){const wide=look.night&&(mode==='files'||mode==='beast'); // la nuit, devant les fichiers, la lampe porte plus loin
     gl.uniform3fv(u.uL,L.flat());gl.uniform3fv(u.uC,look.C.flat().map(c=>wide?c*1.35:c));gl.uniform3fv(u.uAmb,look.amb);gl.uniform3fv(u.uFar,look.far);gl.uniform3fv(u.uFall,wide?look.fall.map(f=>f*1.45):look.fall);gl.uniform1f(u.uNight,look.night)}
   function draw(){
     const L=lamps(),[w,h]=part,low=canvas.height-h; // la toile est calée en haut à gauche, WebGL compte depuis le bas
@@ -274,7 +404,8 @@ void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.
     if(liarCount){gl.bindBuffer(gl.ARRAY_BUFFER,g.liars);gl.bufferSubData(gl.ARRAY_BUFFER,0,liars,0,liarCount*FLOATS)}
     gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.viewport(0,0,w>>1,h>>1);gl.clearColor(0,0,0,0);
     const mid=[light.at[0],light.at[1],LAMP_Z];
-    const watch=()=>{const b=clock%4.3;gl.uniform3fv(g.beast.u.uLamp,mid);gl.uniform1f(g.beast.u.uBlink,b<.16?Math.abs(b-.08)/.08:1);gl.bindVertexArray(g.eyesV)};
+    const pet=mode==='beast'||mode==='word'&&hide.tame&&hide.at<0&&hide.open<.01,[body,bodyN,gaze,gazeN]=pet?[g.catV,cat.length/3,g.catEyesV,catEyes.length/3]:[g.beastV,beast.length/3,g.eyesV,eyes.length/3];
+    const watch=()=>{const b=clock%4.3;gl.uniform3fv(g.beast.u.uLamp,mid);gl.uniform1f(g.beast.u.uBlink,b<.16?Math.abs(b-.08)/.08:1);gl.bindVertexArray(gaze)};
     for(let i=0;i<3;i++){
       gl.bindFramebuffer(gl.FRAMEBUFFER,g.shades[i].f);gl.colorMask(true,true,true,true);gl.clear(gl.COLOR_BUFFER_BIT);
       gl.useProgram(g.shade.p);camera(g.shade.u);gl.bindVertexArray(g.tileV);
@@ -282,14 +413,14 @@ void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.
         gl.uniform3f(g.shade.u.uLamp,L[i][0]+Math.cos(a)*r,L[i][1]+Math.sin(a)*r,L[i][2]);gl.drawArraysInstanced(gl.TRIANGLES,0,30,count)}
       gl.colorMask(true,true,true,true);
       if(liarCount){gl.useProgram(g.beast.p);camera(g.beast.u);gl.uniform3fv(g.beast.u.uLamp,mid);
-        gl.uniform1f(g.beast.u.uBlink,-1);gl.bindVertexArray(g.beastV);gl.drawArraysInstanced(gl.TRIANGLES,0,beast.length/3,liarCount);
-        watch();gl.uniform4f(g.beast.u.uGlow,0,0,0,0);gl.drawArraysInstanced(gl.TRIANGLES,0,eyes.length/3,liarCount)}
+        gl.uniform1f(g.beast.u.uBlink,-1);gl.bindVertexArray(body);gl.drawArraysInstanced(gl.TRIANGLES,0,bodyN,liarCount);
+        watch();gl.uniform4f(g.beast.u.uGlow,0,0,0,0);gl.drawArraysInstanced(gl.TRIANGLES,0,gazeN,liarCount)}
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,low,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(g.floor.p);camera(g.floor.u);lit(g.floor.u,L);gl.uniform4f(g.floor.u.uView,0,low,w,h);gl.uniform2f(g.floor.u.uPart,(w>>1)/(canvas.width>>1),(h>>1)/(canvas.height>>1));gl.uniform3fv(g.floor.u.uFloor,look.floor);
     for(let i=0;i<3;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,g.shades[i].t)}gl.uniform1iv(g.floor.u.uS,[0,1,2]);
     gl.bindVertexArray(g.empty);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-    if(look.night&&liarCount){gl.useProgram(g.beast.p);camera(g.beast.u);watch();gl.uniform4f(g.beast.u.uGlow,1,.38,.6,1);gl.drawArraysInstanced(gl.TRIANGLES,0,eyes.length/3,liarCount)} // ses yeux luisent dans le noir
+    if(look.night&&liarCount){gl.useProgram(g.beast.p);camera(g.beast.u);watch();pet?gl.uniform4f(g.beast.u.uGlow,1,.72,.25,1):gl.uniform4f(g.beast.u.uGlow,1,.38,.6,1);gl.drawArraysInstanced(gl.TRIANGLES,0,gazeN,liarCount)} // ses yeux luisent dans le noir
     gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(g.tile.p);camera(g.tile.u);lit(g.tile.u,L);gl.bindVertexArray(g.tileV);gl.drawArraysInstanced(gl.TRIANGLES,0,30,count);
     if(fluid)return;
@@ -307,9 +438,10 @@ void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.
     light.extra*=Math.exp(-dt*1.6);if(!still.matches)light.spin+=dt*(.16+light.extra);
     let glide=false;
     if(cam!==goal){const e=1-Math.exp(-dt*4.2),v=['D','tilt','ox','oy'].map(p=>cam[p]+(goal[p]-cam[p])*e);glide=Math.abs(goal.D-v[0])+Math.abs(goal.tilt-v[1])*20+Math.abs(goal.ox-v[2])*20+Math.abs(goal.oy-v[3])*20>.02;cam=glide?lens(...v):goal}
-    if(!still.matches&&clock-touched>3.5&&field&&mode!=='files'){const a=clock*.42;light.to=[field.x+Math.sin(a)*field.w*.36,(field.y0+field.y1)/2+Math.sin(a*1.7+1)*(field.y1-field.y0)*.3+.6]}
+    if(!still.matches&&clock-touched>3.5&&field&&mode!=='files'&&clock>hide.hold){const a=clock*.42;light.to=[field.x+Math.sin(a)*field.w*.36,(field.y0+field.y1)/2+Math.sin(a*1.7+1)*(field.y1-field.y0)*.3+.6]}
     const moving=step(dt)||glide||Math.hypot(light.to[0]-light.at[0],light.to[1]-light.at[1])>.01||light.extra>.05;
     if(moving)busyUntil=time+.2;
+    hide.waves=hide.waves.filter(w=>clock-w.t<1.6);
     fresh=false;draw();if(fluid&&labels.length)api.onplace(labels.map(place));
     if(!fluid&&!resting&&dt>.034){if(++slow>40&&scale>.7){scale*=.85;slow=0;resize()}}else if(slow>0)slow-=.5; // machine à la peine : moins de pixels
     if(document.hidden||!moving&&(still.matches||clock-touched>60))return;
@@ -321,7 +453,7 @@ void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.
   canvas.addEventListener('webglcontextrestored',()=>{build();resize();wake()});
   addEventListener('pointermove',e=>{
     if(!cam||mode==='files'&&e.target!==canvas)return; // au-dessus du panneau, c'est la ligne survolée qui guide la lampe
-    light.to=ground(e.clientX,e.clientY);light.free=true;touched=clock;wake()});
+    touched=clock;if(clock>=hide.hold){light.to=ground(e.clientX,e.clientY);light.free=true}wake()});
 
   let again=()=>{};
   const turn=m=>{mode=m;if(field)aim();else resize()};
@@ -330,7 +462,35 @@ void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.
   try{build()}catch(e){console.error('Scène indisponible : '+e.message);return off} // l'outil marche sans elle
   Object.assign(api,{
     // Un mot, écrit avec `want` blocs.
-    word(text,want=1350,calm=false){again=c=>api.word(text,want,c);turn('word');labels=[];api.onlabels(labels);settle(spell(text,want),{hop:2.4,dur:1.1,stagger:.7,calm})},
+    word(text,want=1350,calm=false){again=c=>api.word(text,want,c);turn('word');labels=[];api.onlabels(labels);hide.hold=0;
+      const list=spell(text,want);haunt(list);if(!calm){hide.at=hide.next=-1;hide.found=0}settle(list,{hop:2.4,dur:1.1,stagger:.7,calm})},
+    // Le monstre : le titre, réarrangé.
+    beast(calm=false){
+      if(!calm)Object.assign(hide,{want:Math.max(600,count),at:-1,next:-1,open:0,born:clock,hold:clock+7.6,leave:clock+28,step:0,mood:0,joy:0,glance:0,fold:0});
+      again=c=>api.beast(c);turn('beast');settle(monster(hide.want),{hop:3.6,dur:1.15,stagger:.35,calm});
+      if(!calm){den.k=0;light.to=[hide.x-Math.max(5.2,hide.s*27),hide.y-hide.s*8];light.free=false;light.extra=still.matches?0:9;touched=clock}
+    },
+    // Un clic sur la scène d'accueil. Rend ce qu'il a provoqué : 'seen', 'found', 'out', 'tickle', 'home' ou rien.
+    poke(px,py){
+      if(!cam||mode!=='word'&&mode!=='beast')return '';
+      const [x,y]=ground(px,py,.6);touched=clock;wake();
+      if(mode==='beast'){
+        if(hide.step<2)return ''; // il n'a pas fini son entrée : un clic de trop ne doit pas la gâcher
+        if(Math.hypot((x-hide.x)/25,(y-hide.y)/22)>hide.s)return 'home';
+        hide.joy=clock+1.4;hide.leave=clock+20;wave(x,y,.8);return 'tickle';
+      }
+      wave(x,y,.9);
+      const i=hide.letters.findIndex(l=>x>l.x0-.35&&x<l.x1+.35&&y>l.y0-.35&&y<l.y1+.35);
+      const d=[den.x-light.at[0],den.y-light.at[1]],n=Math.hypot(...d)||1,shadow=[0,1.5,3].some(k=>Math.hypot(den.x+d[0]/n*k-x,den.y+d[1]/n*k-y)<1.6);
+      if(hide.at>=0?i===hide.at:hide.next<0&&clock-den.seen<1.2&&shadow){
+        hide.at=-1;if(++hide.found>=(hide.tame?1:3)){api.beast();return 'out'}
+        disturb(away(x,y),.4);return 'found';
+      }
+      if(i<0)return '';
+      if(hide.at>=0)hide.until=clock+7;else if(hide.next<0)disturb(away(x,y),.4);
+      return 'seen';
+    },
+    tame(on){hide.tame=on},
     count(n,want=640){again=()=>api.count(n,want);turn('count');settle(spell(String(n),want),{hop:.7,dur:.4,stagger:.12})},
     // key(item) : dossier où le montrer ('' : racine). bare : sans noms au sol.
     show(items,key,collate,bare,calm=false){

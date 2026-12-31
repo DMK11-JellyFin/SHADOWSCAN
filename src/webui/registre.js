@@ -169,7 +169,7 @@ const stage=(()=>{
   });
   canvas.addEventListener('pointerleave',()=>{hover=null;tip.hidden=true});
   const folderOf=it=>view==='after'?it.to:it.src;
-  canvas.addEventListener('click',()=>{if(!hover)return;if(picking&&view!=='dup'){const d=folderOf(hover);tip.hidden=true;hover=null;choose(d)}else goTo(hover.first)});
+  canvas.addEventListener('click',e=>{if(root.dataset.state==='empty')return surprise(scene.poke(e.clientX,e.clientY));if(!hover)return;if(picking&&view!=='dup'){const d=folderOf(hover);tip.hidden=true;hover=null;choose(d)}else goTo(hover.first)});
 
   return {
     update,lay,
@@ -798,11 +798,24 @@ function choosePlace(){
 }
 async function browse(){const p=api()&&await api().choose_folder();if(p)startScan(p)}
 function toEmpty(){
-  state('empty');$('#findings').innerHTML='';welcome();
+  quote=null;state('empty');$('#findings').innerHTML='';welcome();
   requestAnimationFrame(()=>{if(root.dataset.state==='empty')stage.welcome()});
 }
+// Le cache-cache de l'accueil (voir scene.js) : l'étiquette prête sa voix à la créature.
+let quote=null;
+const ask=()=>{$('#headline').textContent=quote?quote():T('Quel dossier mettre en ordre ?')};
+function surprise(what){
+  if(what==='found'||what==='tickle')tab.joy(700);
+  if(what==='home'){quote=null;ask();stage.welcome()}
+}
+scene.onplay=act=>{
+  if(root.dataset.state!=='empty')return;
+  if(act==='home')return surprise(act);
+  quote=act==='roar'?()=>T('Grrr !'):()=>T("Bon. Mon ombre m'a trahi.");ask();
+  if(act==='caught'){tab.joy(2400);scene.tame(true);if(api())api().adopt()}
+};
 function welcome(){
-  $('#headline').textContent=T('Quel dossier mettre en ordre ?');
+  ask();
   const places=settings.places.map(p=>({...p,label:T(p.label)})),last=settings.folder;
   if(last&&!places.some(p=>p.path.toLowerCase()===last.toLowerCase()))places.unshift({label:base(last),path:last});
   $('#places').innerHTML=places.map(p=>`<button type="button" class="cast" data-place="${esc(p.path)}"><b>${esc(p.label)}</b><span>${esc(p.path)}</span></button>`).join('')+
@@ -918,6 +931,7 @@ const target=l=>l.group||(picked.has(l.f.id)?[...picked].map(id=>byId.get(id)):[
 document.addEventListener('keydown',e=>{
   if($('#dialog').open)return;
   if(e.key==='F5'){e.preventDefault();if(root.dataset.state==='ready')startScan();return}
+  if(e.key==='Escape'&&quote&&root.dataset.state==='empty')return surprise('home');
   if(root.dataset.state!=='ready')return;
   const q=$('#q');
   if(e.target===q){if(e.key==='Escape'){q.value='';refresh();stage.redraw();$('#list').focus()}else if(e.key==='ArrowDown'||e.key==='Enter'){e.preventDefault();$('#list').focus();select(lines.findIndex(l=>l.f))}return}
@@ -942,6 +956,7 @@ async function boot(){
   settings=await api().initial();prefs=settings.prefs;system=settings.system;model=settings.model||'';
   if(settings.titlebar)root.dataset.titlebar=settings.titlebar;else delete root.dataset.titlebar;
   if(settings.titlebar==='qt')grips();
+  scene.tame(settings.cat);
   applyTheme();toEmpty();
   if(settings.autoscan)startScan();
   if(settings.source==='llm'){const r=await api().models();models=r.models;memory=r.memory||0;
