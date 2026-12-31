@@ -3,8 +3,6 @@
 # Dépendance : pip install customtkinter
 from __future__ import annotations
 
-import os
-import subprocess
 import sys
 import threading
 import time
@@ -17,15 +15,15 @@ import customtkinter as ctk
 
 from src import organizer
 from src.analyzer import analyze_files
+from src.i18n import describe, mark, tr
 from src.reporter import write_reports
 from src.scanner import scan_directory
+from src.system import CAT_LABELS, data_dir, journal_dirs, open_in_system
+from src.system import reveal as reveal_in_explorer
 
 FONT = "Segoe UI" if sys.platform.startswith("win") else "DejaVu Sans"
 MONO = "Consolas" if sys.platform.startswith("win") else "DejaVu Sans Mono"
 REPORT_FILES = ["inventory.csv", "duplicates.csv", "suspicious_files.csv", "scan_errors.csv", "summary.json"]
-CAT_LABELS = {"Documents": "Documents", "Images": "Images", "Videos": "Vidéos", "Audio": "Audio",
-              "Archives": "Archives", "Executables": "Exécutables", "Code": "Code",
-              "Spreadsheets": "Tableurs", "Other": "Autres"}
 DONUT_COLORS = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#b07aa1", "#9c755f", "#bab0ac"]
 SPINNER = "⠋⠙⠚⠞⠖⠦⠴⠲⠳⠏"  # animation discrète pendant les tâches de fond
 
@@ -60,9 +58,9 @@ def format_size(num: int) -> str:
     size = float(num)
     for unit in ("o", "Ko", "Mo", "Go", "To"):
         if size < 1024 or unit == "To":
-            return f"{int(size)} {unit}" if unit == "o" else f"{size:.1f} {unit}"
+            return f"{int(size)} {tr(unit)}" if unit == "o" else f"{size:.1f} {tr(unit)}"
         size /= 1024
-    return f"{num} o"
+    return f"{num} {tr('o')}"
 
 
 def format_duration(seconds: float) -> str:
@@ -74,7 +72,7 @@ def filter_records(records, query: str = "", category: str = "Toutes"):
     query = query.strip().lower()
     result = []
     for rec in records:
-        if category != "Toutes" and rec["category"] != category:
+        if category not in ("Toutes", tr("Toutes")) and rec["category"] != category:
             continue
         if query and query not in rec["name"].lower() and query not in rec["path"].lower() \
                 and query not in rec["sha256"].lower():
@@ -87,22 +85,6 @@ def duplicate_waste(group, size_by_path) -> int:
     """Espace récupérable théorique : (n-1) copies."""
     sizes = [size_by_path.get(p, 0) for p in group["paths"]]
     return sum(sizes) - (max(sizes) if sizes else 0)
-
-
-def open_in_system(path: Path) -> None:
-    if sys.platform.startswith("win"):
-        os.startfile(str(path))  # type: ignore[attr-defined]
-    elif sys.platform == "darwin":
-        subprocess.Popen(["open", str(path)])
-    else:
-        subprocess.Popen(["xdg-open", str(path)])
-
-
-def reveal_in_explorer(path: Path) -> None:
-    if sys.platform.startswith("win"):
-        subprocess.Popen(["explorer", "/select,", str(path)])
-    else:
-        open_in_system(path.parent)
 
 
 # ---------- Widgets ----------
@@ -130,13 +112,14 @@ class TablePage(ctk.CTkFrame):
     """Page avec titre, barre d'outils optionnelle et tableau stylé."""
 
     def __init__(self, master, app, title, subtitle, columns, widths, path_col=None, multi=False,
-                 filters=False, sortable=True, empty_text="Aucune donnée. Lance un scan.", on_select=None):
+                 filters=False, sortable=True, empty_text=None, on_select=None):
         super().__init__(master, fg_color="transparent")
-        self.app, self.path_col, self.multi, self.empty_text = app, path_col, multi, empty_text
+        self.app, self.path_col, self.multi, self.empty_text = app, path_col, multi, (
+            empty_text or tr("Aucune donnée. Lance un scan."))
         self.on_select_cb = on_select
         self._sort_state = {}
         self.search_var = tk.StringVar()
-        self.category_var = tk.StringVar(value="Toutes")
+        self.category_var = tk.StringVar(value=tr("Toutes"))
         self.on_filter = None
 
         head = ctk.CTkFrame(self, fg_color="transparent")
@@ -149,9 +132,9 @@ class TablePage(ctk.CTkFrame):
             bar = ctk.CTkFrame(self, fg_color="transparent")
             bar.pack(fill="x", pady=(0, 10))
             self.search = ctk.CTkEntry(bar, textvariable=self.search_var, width=360, height=36, corner_radius=5,
-                                       placeholder_text="Rechercher un nom, un chemin ou un SHA-256…")
+                                       placeholder_text=tr("Rechercher un nom, un chemin ou un SHA-256…"))
             self.search.pack(side="left")
-            self.cat_menu = ctk.CTkOptionMenu(bar, variable=self.category_var, values=["Toutes"], width=170,
+            self.cat_menu = ctk.CTkOptionMenu(bar, variable=self.category_var, values=[tr("Toutes")], width=170,
                                               height=36, corner_radius=5, fg_color=col("card2"),
                                               button_color=col("card2"), button_hover_color=col("border"),
                                               text_color=col("text"),
@@ -167,8 +150,9 @@ class TablePage(ctk.CTkFrame):
         inner = ctk.CTkFrame(card, fg_color="transparent")
         inner.pack(fill="both", expand=True, padx=6, pady=6)
         self.tree = ttk.Treeview(inner, columns=[c[0] for c in columns], show="headings", style="SS.Treeview")
-        for (cid, head_text), width in zip(columns, widths):
-            self.tree.heading(cid, text=head_text, anchor="w", command=(lambda c=cid: self._sort_by(c)) if sortable else None)
+        for (cid, head_text), width in zip(columns, widths, strict=True):
+            self.tree.heading(cid, text=head_text, anchor="w",
+                              command=(lambda c=cid: self._sort_by(c)) if sortable else None)
             self.tree.column(cid, width=width, anchor="w")
         vsb = ctk.CTkScrollbar(inner, command=self.tree.yview)
         hsb = ctk.CTkScrollbar(inner, orientation="horizontal", command=self.tree.xview)
@@ -178,13 +162,13 @@ class TablePage(ctk.CTkFrame):
         hsb.grid(row=1, column=0, sticky="ew")
         inner.rowconfigure(0, weight=1)
         inner.columnconfigure(0, weight=1)
-        self.empty_label = ctk.CTkLabel(inner, text=empty_text, text_color=col("muted"),
+        self.empty_label = ctk.CTkLabel(inner, text=self.empty_text, text_color=col("muted"),
                                         font=ctk.CTkFont(size=14))
         self.empty_label.place(relx=0.5, rely=0.45, anchor="center")
 
         self.menu = tk.Menu(self, tearoff=0)
-        self.menu.add_command(label="Afficher dans l'Explorateur", command=self._reveal)
-        self.menu.add_command(label="Copier le chemin", command=self._copy)
+        self.menu.add_command(label=tr("Afficher dans l'Explorateur"), command=self._reveal)
+        self.menu.add_command(label=tr("Copier le chemin"), command=self._copy)
         self.tree.bind("<Button-3>", self._popup)
         self.tree.bind("<Double-1>", lambda _e: self._reveal())
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self.on_select_cb and self.on_select_cb(self))
@@ -217,8 +201,9 @@ class TablePage(ctk.CTkFrame):
         sel = self.tree.selection()
         if not sel or self.path_col is None:
             return []
-        value = str(self.tree.item(sel[0], "values")[self.path_col])
-        return [p.strip() for p in value.split(" | ")] if self.multi else [value]
+        if self.multi:  # la liste d'origine, pas le texte affiché : un nom peut contenir « | »
+            return list(self.row_data.get(sel[0], []))
+        return [str(self.tree.item(sel[0], "values")[self.path_col])]
 
     def _popup(self, event):
         row = self.tree.identify_row(event.y)
@@ -236,7 +221,7 @@ class TablePage(ctk.CTkFrame):
         if p:
             self.clipboard_clear()
             self.clipboard_append("\n".join(p))
-            self.app.toast("Chemin copié")
+            self.app.toast(tr("Chemin copié"))
 
     def _sort_by(self, col_id):
         reverse = self._sort_state.get(col_id, False)
@@ -246,7 +231,7 @@ class TablePage(ctk.CTkFrame):
             v = item[0]
             head = v.replace("…", "").split(" ")[0].replace(",", ".")
             try:
-                mult = {"Ko": 1024, "Mo": 1024 ** 2, "Go": 1024 ** 3, "To": 1024 ** 4}.get(v.split(" ")[-1], 1)
+                mult = {tr(u): 1024 ** n for n, u in enumerate(("o", "Ko", "Mo", "Go", "To"))}.get(v.split(" ")[-1], 1)
                 return (0, float(head) * mult, v.lower())
             except ValueError:
                 return (1, 0, v.lower())
@@ -269,7 +254,7 @@ class FolderDialog(ctk.CTkToplevel):
 
     def __init__(self, parent, current: str, count: int):
         super().__init__(parent)
-        self.title("Changer le dossier")
+        self.title(tr("Changer le dossier"))
         self.resizable(False, False)
         self.result = None
         w, h = 430, 215
@@ -284,13 +269,13 @@ class FolderDialog(ctk.CTkToplevel):
         self.transient(parent)
         self.grab_set()
 
-        ctk.CTkLabel(self, text="Changer le dossier", font=ctk.CTkFont(size=15, weight="bold")
+        ctk.CTkLabel(self, text=tr("Changer le dossier"), font=ctk.CTkFont(size=15, weight="bold")
                      ).pack(anchor="w", padx=20, pady=(18, 2))
-        ctk.CTkLabel(self, text=f"{count} fichier(s) sélectionné(s)", text_color=col("muted")
+        ctk.CTkLabel(self, text=tr("{n} fichier(s) sélectionné(s)", n=count), text_color=col("muted")
                      ).pack(anchor="w", padx=20)
         self.var = tk.StringVar(value=current)
         entry = ctk.CTkEntry(self, textvariable=self.var, height=36, corner_radius=5,
-                             placeholder_text="Nouveau dossier (ex. Cours/Réseaux)")
+                             placeholder_text=tr("Nouveau dossier (ex. Cours/Réseaux)"))
         entry.pack(fill="x", padx=20, pady=(14, 4))
         entry.focus_set()
         entry.select_range(0, "end")
@@ -298,10 +283,10 @@ class FolderDialog(ctk.CTkToplevel):
         self.error.pack(anchor="w", padx=20)
         row = ctk.CTkFrame(self, fg_color="transparent")
         row.pack(fill="x", padx=20, pady=(10, 0))
-        ctk.CTkButton(row, text="Annuler", width=100, height=34, corner_radius=5, fg_color=col("card2"),
+        ctk.CTkButton(row, text=tr("Annuler"), width=100, height=34, corner_radius=5, fg_color=col("card2"),
                       hover_color=col("border"), text_color=col("text"), command=self._cancel
                       ).pack(side="right")
-        ctk.CTkButton(row, text="Valider", width=100, height=34, corner_radius=5, fg_color=col("accent"),
+        ctk.CTkButton(row, text=tr("Valider"), width=100, height=34, corner_radius=5, fg_color=col("accent"),
                       hover_color=col("accent_h"), command=self._ok
                       ).pack(side="right", padx=(0, 8))
         self.bind("<Return>", lambda _e: self._ok())
@@ -311,7 +296,7 @@ class FolderDialog(ctk.CTkToplevel):
     def _ok(self):
         folder = organizer.sanitize_folder(self.var.get())
         if not folder:
-            self.error.configure(text="Nom de dossier invalide.")
+            self.error.configure(text=tr("Nom de dossier invalide."))
             return
         self.result = folder
         self.destroy()
@@ -357,10 +342,10 @@ class MessageDialog(ctk.CTkToplevel):
         row = ctk.CTkFrame(self, fg_color="transparent")
         row.pack(fill="x", padx=20, pady=(16, 18))
         if kind == "confirm":
-            ctk.CTkButton(row, text="Annuler", width=100, height=34, corner_radius=5,
+            ctk.CTkButton(row, text=tr("Annuler"), width=100, height=34, corner_radius=5,
                           fg_color=col("card2"), hover_color=col("border"),
                           text_color=col("text"), command=self._cancel).pack(side="right")
-            ctk.CTkButton(row, text=confirm_text or "Oui", width=140, height=34, corner_radius=5,
+            ctk.CTkButton(row, text=confirm_text or tr("Oui"), width=140, height=34, corner_radius=5,
                           fg_color=col("danger" if danger else "accent"),
                           hover_color=col("danger_h" if danger else "accent_h"),
                           command=self._ok).pack(side="right", padx=(0, 8))
@@ -402,7 +387,7 @@ def notify(parent, kind, message):
     parent.wait_window(dlg)
 
 
-def confirm(parent, message, confirm_text="Oui", danger=False):
+def confirm(parent, message, confirm_text=None, danger=False):
     """Popup de confirmation thématisée. True si l'action est confirmée."""
     dlg = MessageDialog(parent, "confirm", message, confirm_text=confirm_text, danger=danger)
     parent.wait_window(dlg)
@@ -419,7 +404,7 @@ class DirPickerDialog(ctk.CTkToplevel):
 
     def __init__(self, parent, initial):
         super().__init__(parent)
-        self.title("Choisir un dossier")
+        self.title(tr("Choisir un dossier"))
         self.result = None
         self.current = self._valid_dir(initial)
         self.show_hidden = tk.BooleanVar(value=False)
@@ -437,10 +422,10 @@ class DirPickerDialog(ctk.CTkToplevel):
 
         top = ctk.CTkFrame(self, fg_color="transparent")
         top.pack(fill="x", padx=16, pady=(14, 8))
-        ghost = dict(height=34, corner_radius=5, fg_color=col("card2"),
-                     hover_color=col("border"), text_color=col("text"))
+        ghost = {"height": 34, "corner_radius": 5, "fg_color": col("card2"),
+                 "hover_color": col("border"), "text_color": col("text")}
         ctk.CTkButton(top, text="↑", width=38, command=self._up, **ghost).pack(side="left")
-        ctk.CTkButton(top, text="Accueil", width=84, command=lambda: self._go(Path.home()),
+        ctk.CTkButton(top, text=tr("Accueil"), width=84, command=lambda: self._go(Path.home()),
                       **ghost).pack(side="left", padx=(6, 0))
         self.path_var = tk.StringVar(value=str(self.current))
         entry = ctk.CTkEntry(top, textvariable=self.path_var, height=34, corner_radius=5,
@@ -457,13 +442,13 @@ class DirPickerDialog(ctk.CTkToplevel):
 
         row = ctk.CTkFrame(self, fg_color="transparent")
         row.pack(fill="x", padx=16, pady=(6, 16))
-        ctk.CTkCheckBox(row, text="Dossiers cachés", variable=self.show_hidden,
+        ctk.CTkCheckBox(row, text=tr("Dossiers cachés"), variable=self.show_hidden,
                         command=self._refresh, checkbox_width=18, checkbox_height=18,
                         font=ctk.CTkFont(size=12)).pack(side="left")
-        ctk.CTkButton(row, text="Annuler", width=100, height=34, corner_radius=5,
+        ctk.CTkButton(row, text=tr("Annuler"), width=100, height=34, corner_radius=5,
                       fg_color=col("card2"), hover_color=col("border"),
                       text_color=col("text"), command=self._cancel).pack(side="right")
-        ctk.CTkButton(row, text="Choisir ce dossier", width=160, height=34, corner_radius=5,
+        ctk.CTkButton(row, text=tr("Choisir ce dossier"), width=160, height=34, corner_radius=5,
                       fg_color=col("accent"), hover_color=col("accent_h"),
                       command=self._ok).pack(side="right", padx=(0, 8))
 
@@ -484,7 +469,7 @@ class DirPickerDialog(ctk.CTkToplevel):
             self.path_var.set(str(path))
             self._refresh()
         else:
-            self.error.configure(text=f"Dossier introuvable : {path}")
+            self.error.configure(text=tr("Dossier introuvable : {path}", path=path))
 
     def _up(self):
         if self.current.parent != self.current:
@@ -497,13 +482,13 @@ class DirPickerDialog(ctk.CTkToplevel):
         try:
             entries = [e for e in self.current.iterdir() if e.is_dir()]
         except OSError as exc:
-            self.error.configure(text=f"Dossier illisible : {exc.strerror or exc}")
+            self.error.configure(text=tr("Dossier illisible : {reason}", reason=tr(describe(exc))))
             return
         if not self.show_hidden.get():
             entries = [e for e in entries if not e.name.startswith(".")]
         entries.sort(key=lambda e: e.name.lower())
         if not entries:
-            ctk.CTkLabel(self.list_frame, text="Aucun sous-dossier", text_color=col("muted")
+            ctk.CTkLabel(self.list_frame, text=tr("Aucun sous-dossier"), text_color=col("muted")
                          ).pack(pady=16)
             return
         for entry in entries:
@@ -530,8 +515,9 @@ def pick_directory(parent, initial) -> str:
 
 # ---------- Application ----------
 class ShadowScanApp(ctk.CTk):
-    PAGES = [("dashboard", "Tableau de bord"), ("files", "Fichiers"), ("dups", "Doublons"),
-             ("sus", "Suspects"), ("errs", "Erreurs"), ("org", "Rangement"), ("reports", "Rapports")]
+    PAGES = [("dashboard", mark("Tableau de bord")), ("files", mark("Fichiers")), ("dups", mark("Doublons")),
+             ("sus", mark("Suspects")), ("errs", mark("Erreurs")), ("org", mark("Rangement")),
+             ("reports", mark("Rapports"))]
 
     def __init__(self, folder, output, calculate_hash=True, autoscan=False):
         ctk.set_appearance_mode("dark")
@@ -604,7 +590,7 @@ class ShadowScanApp(ctk.CTk):
 
     def _tag_trees(self):
         for page in (self.files_page, self.dups_page, self.sus_page, self.errs_page, self.org_page):
-            page.tree.tag_configure("odd", background=cur("card2") if False else cur("card"))
+            page.tree.tag_configure("odd", background=cur("card"))
             page.tree.tag_configure("even", background=cur("card"))
             alt = "#30333a" if ctk.get_appearance_mode() == "Dark" else "#f6f6f6"
             page.tree.tag_configure("odd", background=alt)
@@ -627,7 +613,7 @@ class ShadowScanApp(ctk.CTk):
 
         self.nav = {}
         for key, label in self.PAGES:
-            btn = ctk.CTkButton(side, text=label, anchor="w", height=36, corner_radius=5,
+            btn = ctk.CTkButton(side, text=tr(label), anchor="w", height=36, corner_radius=5,
                                 fg_color="transparent", hover_color=col("card2"), text_color=col("muted"),
                                 font=ctk.CTkFont(size=13), command=lambda k=key: self.show(k))
             btn.pack(fill="x", padx=12, pady=2)
@@ -635,9 +621,9 @@ class ShadowScanApp(ctk.CTk):
 
         bottom = ctk.CTkFrame(side, fg_color="transparent")
         bottom.pack(side="bottom", fill="x", padx=20, pady=20)
-        ctk.CTkLabel(bottom, text="Aucun fichier n'est supprimé", text_color=col("muted"),
+        ctk.CTkLabel(bottom, text=tr("Aucun fichier n'est supprimé"), text_color=col("muted"),
                      font=ctk.CTkFont(size=11)).pack(anchor="w", pady=(0, 10))
-        self.theme_switch = ctk.CTkSwitch(bottom, text="Mode clair", command=self._toggle_theme,
+        self.theme_switch = ctk.CTkSwitch(bottom, text=tr("Mode clair"), command=self._toggle_theme,
                                           progress_color=col("accent"))
         self.theme_switch.pack(anchor="w")
 
@@ -649,23 +635,25 @@ class ShadowScanApp(ctk.CTk):
         self.pages = {}
         self._build_dashboard()
         self.files_page = TablePage(
-            self.content, self, "Fichiers", "Double-clic : afficher dans l'Explorateur.",
-            [("name", "Nom"), ("cat", "Catégorie"), ("size", "Taille"), ("mod", "Modifié (UTC)"), ("path", "Chemin")],
+            self.content, self, tr("Fichiers"), tr("Double-clic : afficher dans l'Explorateur."),
+            [("name", tr("Nom")), ("cat", tr("Catégorie")), ("size", tr("Taille")), ("mod", tr("Modifié (UTC)")),
+             ("path", tr("Chemin"))],
             [250, 110, 90, 150, 560], path_col=4, filters=True)
         self.files_page.on_filter = self.refresh_files
         self.dups_page = TablePage(
-            self.content, self, "Doublons", "Fichiers au contenu identique (SHA-256), triés par espace récupérable.",
-            [("copies", "Copies"), ("waste", "Récupérable"), ("sha", "SHA-256"), ("paths", "Chemins")],
-            [70, 120, 160, 700], path_col=3, multi=True, empty_text="Aucun doublon détecté.",
+            self.content, self, tr("Doublons"),
+            tr("Fichiers au contenu identique (SHA-256), triés par espace récupérable."),
+            [("copies", tr("Copies")), ("waste", tr("Récupérable")), ("sha", "SHA-256"), ("paths", tr("Chemins"))],
+            [70, 120, 160, 700], path_col=3, multi=True, empty_text=tr("Aucun doublon détecté."),
             on_select=self._show_dup_detail)
         self.sus_page = TablePage(
-            self.content, self, "Fichiers suspects",
-            "Double extension trompeuse (ex. facture.pdf.exe). Ne les ouvre pas.",
-            [("name", "Nom"), ("size", "Taille"), ("mod", "Modifié (UTC)"), ("path", "Chemin")],
-            [280, 90, 150, 600], path_col=3, empty_text="Aucun nom suspect.")
+            self.content, self, tr("Fichiers suspects"),
+            tr("Double extension trompeuse (ex. facture.pdf.exe). Ne les ouvre pas."),
+            [("name", tr("Nom")), ("size", tr("Taille")), ("mod", tr("Modifié (UTC)")), ("path", tr("Chemin"))],
+            [280, 90, 150, 600], path_col=3, empty_text=tr("Aucun nom suspect."))
         self.errs_page = TablePage(
-            self.content, self, "Erreurs de scan", "Fichiers illisibles (droits, fichiers verrouillés…).",
-            [("path", "Chemin"), ("error", "Erreur")], [520, 520], empty_text="Aucune erreur.")
+            self.content, self, tr("Erreurs de scan"), tr("Fichiers illisibles (droits, fichiers verrouillés…)."),
+            [("path", tr("Chemin")), ("error", tr("Erreur"))], [520, 520], empty_text=tr("Aucune erreur."))
         self._build_dup_detail()
         self._build_organizer()
         self._build_reports()
@@ -688,8 +676,8 @@ class ShadowScanApp(ctk.CTk):
 
         head = ctk.CTkFrame(page, fg_color="transparent")
         head.grid(row=0, column=0, sticky="ew", pady=(0, 14))
-        ctk.CTkLabel(head, text="Tableau de bord", font=ctk.CTkFont(size=20, weight="bold")).pack(anchor="w")
-        self.dash_sub = ctk.CTkLabel(head, text="Inventaire d'un dossier, doublons et noms suspects.",
+        ctk.CTkLabel(head, text=tr("Tableau de bord"), font=ctk.CTkFont(size=20, weight="bold")).pack(anchor="w")
+        self.dash_sub = ctk.CTkLabel(head, text=tr("Inventaire d'un dossier, doublons et noms suspects."),
                                      text_color=col("muted"))
         self.dash_sub.pack(anchor="w")
 
@@ -699,27 +687,27 @@ class ShadowScanApp(ctk.CTk):
         r1 = ctk.CTkFrame(hero, fg_color="transparent")
         r1.pack(fill="x", padx=18, pady=(16, 6))
         self.folder_entry = ctk.CTkEntry(r1, textvariable=self.folder_var, height=40, corner_radius=5,
-                                         placeholder_text="Dossier à analyser")
+                                         placeholder_text=tr("Dossier à analyser"))
         self.folder_entry.pack(side="left", fill="x", expand=True)
-        ctk.CTkButton(r1, text="Parcourir…", width=110, height=40, corner_radius=5, fg_color=col("card2"),
+        ctk.CTkButton(r1, text=tr("Parcourir…"), width=110, height=40, corner_radius=5, fg_color=col("card2"),
                       hover_color=col("border"), text_color=col("text"), command=self._choose_folder
                       ).pack(side="left", padx=(10, 0))
-        self.scan_btn = ctk.CTkButton(r1, text="Lancer le scan", width=170, height=40, corner_radius=5,
+        self.scan_btn = ctk.CTkButton(r1, text=tr("Lancer le scan"), width=170, height=40, corner_radius=5,
                                       font=ctk.CTkFont(size=14, weight="bold"), fg_color=col("accent"),
                                       hover_color=col("accent_h"), command=self.toggle_scan)
         self.scan_btn.pack(side="left", padx=(10, 0))
 
         r2 = ctk.CTkFrame(hero, fg_color="transparent")
         r2.pack(fill="x", padx=18, pady=(0, 8))
-        ctk.CTkLabel(r2, text="Accès rapide :", text_color=col("muted")).pack(side="left", padx=(0, 8))
-        for label, sub in (("Téléchargements", "Downloads"), ("Documents", "Documents"), ("Bureau", "Desktop"),
-                           ("Dossier personnel", "")):
+        ctk.CTkLabel(r2, text=tr("Accès rapide :"), text_color=col("muted")).pack(side="left", padx=(0, 8))
+        for label, sub in ((tr("Téléchargements"), "Downloads"), ("Documents", "Documents"),
+                           (tr("Bureau"), "Desktop"), (tr("Dossier personnel"), "")):
             ctk.CTkButton(r2, text=label, height=28, corner_radius=5, width=10, fg_color="transparent",
                           border_width=1, border_color=col("border"), hover_color=col("card2"),
                           text_color=col("text"), font=ctk.CTkFont(size=12),
                           command=lambda s=sub: self.folder_var.set(str(Path.home() / s) if s else str(Path.home()))
                           ).pack(side="left", padx=3)
-        ctk.CTkCheckBox(r2, text="Calculer SHA-256 (doublons)", variable=self.hash_var, checkbox_height=20,
+        ctk.CTkCheckBox(r2, text=tr("Calculer SHA-256 (doublons)"), variable=self.hash_var, checkbox_height=20,
                         checkbox_width=20, fg_color=col("accent"), hover_color=col("accent_h")
                         ).pack(side="right")
 
@@ -729,7 +717,7 @@ class ShadowScanApp(ctk.CTk):
                                            mode="determinate")
         self.progress.set(0)
         self.progress.pack(fill="x")
-        self.ticker = ctk.CTkLabel(r3, text="Prêt. F5 pour lancer le scan.",
+        self.ticker = ctk.CTkLabel(r3, text=tr("Prêt. F5 pour lancer le scan."),
                                    text_color=col("muted"), anchor="w", font=ctk.CTkFont(size=12))
         self.ticker.pack(fill="x", pady=(6, 0))
 
@@ -738,9 +726,9 @@ class ShadowScanApp(ctk.CTk):
         cards.grid(row=2, column=0, sticky="ew", pady=(0, 14))
         self.stats = {}
         for i, (key, title, color) in enumerate([
-                ("files", "Fichiers", "#7c6cff"), ("size", "Taille totale", "#22d3ee"),
-                ("dups", "Groupes de doublons", "#f59e0b"), ("sus", "Noms suspects", "#ef4444"),
-                ("errs", "Erreurs", "#94a3b8")]):
+                ("files", tr("Fichiers"), "#7c6cff"), ("size", tr("Taille totale"), "#22d3ee"),
+                ("dups", tr("Groupes de doublons"), "#f59e0b"), ("sus", tr("Noms suspects"), "#ef4444"),
+                ("errs", tr("Erreurs"), "#94a3b8")]):
             card = StatCard(cards, title, color)
             card.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 10, 0))
             cards.columnconfigure(i, weight=1, uniform="stat")
@@ -754,14 +742,14 @@ class ShadowScanApp(ctk.CTk):
         charts.rowconfigure(0, weight=1)
         c1 = Card(charts)
         c1.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
-        ctk.CTkLabel(c1, text="Répartition par catégorie", font=ctk.CTkFont(size=14, weight="bold")
+        ctk.CTkLabel(c1, text=tr("Répartition par catégorie"), font=ctk.CTkFont(size=14, weight="bold")
                      ).pack(anchor="w", padx=18, pady=(14, 0))
         self.donut = tk.Canvas(c1, highlightthickness=0, bg=cur("card"))
         self.donut.pack(fill="both", expand=True, padx=10, pady=8)
         self.donut.bind("<Configure>", lambda _e: self.draw_donut())
         c2 = Card(charts)
         c2.grid(row=0, column=1, sticky="nsew", padx=(7, 0))
-        ctk.CTkLabel(c2, text="Plus gros fichiers", font=ctk.CTkFont(size=14, weight="bold")
+        ctk.CTkLabel(c2, text=tr("Plus gros fichiers"), font=ctk.CTkFont(size=14, weight="bold")
                      ).pack(anchor="w", padx=18, pady=(14, 0))
         self.topc = tk.Canvas(c2, highlightthickness=0, bg=cur("card"))
         self.topc.pack(fill="both", expand=True, padx=10, pady=8)
@@ -774,7 +762,7 @@ class ShadowScanApp(ctk.CTk):
                                          border_width=1, border_color=col("border"), text_color=col("text"),
                                          font=ctk.CTkFont(family=MONO, size=12))
         self.dup_detail.pack(fill="x", pady=(10, 0))
-        self.dup_detail.insert("1.0", "Sélectionne un groupe pour voir tous ses chemins.")
+        self.dup_detail.insert("1.0", tr("Sélectionne un groupe pour voir tous ses chemins."))
         self.dup_detail.configure(state="disabled")
 
     def _show_dup_detail(self, page):
@@ -787,8 +775,8 @@ class ShadowScanApp(ctk.CTk):
     def _build_reports(self):
         page = ctk.CTkFrame(self.content, fg_color="transparent")
         self.pages["reports"] = page
-        ctk.CTkLabel(page, text="Rapports", font=ctk.CTkFont(size=20, weight="bold")).pack(anchor="w")
-        ctk.CTkLabel(page, text="Exportés automatiquement à la fin de chaque scan.", text_color=col("muted")
+        ctk.CTkLabel(page, text=tr("Rapports"), font=ctk.CTkFont(size=20, weight="bold")).pack(anchor="w")
+        ctk.CTkLabel(page, text=tr("Exportés automatiquement à la fin de chaque scan."), text_color=col("muted")
                      ).pack(anchor="w", pady=(0, 14))
         card = Card(page)
         card.pack(fill="x")
@@ -796,8 +784,8 @@ class ShadowScanApp(ctk.CTk):
         row.pack(fill="x", padx=18, pady=16)
         ctk.CTkEntry(row, textvariable=self.output_var, height=40, corner_radius=5).pack(side="left", fill="x",
                                                                                          expand=True)
-        for text, cmd in (("Parcourir…", self._choose_output), ("Ouvrir le dossier", self._open_report_dir),
-                          ("Réexporter", lambda: self.export_reports())):
+        for text, cmd in ((tr("Parcourir…"), self._choose_output), (tr("Ouvrir le dossier"), self._open_report_dir),
+                          (tr("Réexporter"), lambda: self.export_reports())):
             ctk.CTkButton(row, text=text, height=40, corner_radius=5, fg_color=col("card2"),
                           hover_color=col("border"), text_color=col("text"), command=cmd).pack(side="left",
                                                                                               padx=(10, 0))
@@ -811,7 +799,7 @@ class ShadowScanApp(ctk.CTk):
                          ).pack(side="left")
             info = ctk.CTkLabel(r, text="—", text_color=col("muted"), anchor="w")
             info.pack(side="left", fill="x", expand=True)
-            ctk.CTkButton(r, text="Ouvrir", width=90, height=30, corner_radius=5, fg_color=col("accent"),
+            ctk.CTkButton(r, text=tr("Ouvrir"), width=90, height=30, corner_radius=5, fg_color=col("accent"),
                           hover_color=col("accent_h"), command=lambda n=name: self._open_report(n)
                           ).pack(side="right")
             self.report_rows[name] = info
@@ -848,7 +836,7 @@ class ShadowScanApp(ctk.CTk):
         try:
             fn()
         except Exception as exc:  # noqa: BLE001
-            notify(self, "error", str(exc))
+            notify(self, "error", tr(describe(exc)))
 
     # --- scan ---
     def _choose_folder(self):
@@ -864,7 +852,7 @@ class ShadowScanApp(ctk.CTk):
     def toggle_scan(self):
         if self.scanning:
             self.stop_event.set()
-            self.scan_btn.configure(text="Arrêt…", state="disabled")
+            self.scan_btn.configure(text=tr("Arrêt…"), state="disabled")
         else:
             self.start_scan()
 
@@ -873,7 +861,7 @@ class ShadowScanApp(ctk.CTk):
             return
         root = Path(self.folder_var.get()).expanduser()
         if not root.is_dir():
-            notify(self, "error", f"Dossier invalide :\n{root}")
+            notify(self, "error", tr("Dossier invalide : {path}", path=root))
             return
         self.show("dashboard")
         self.scanning = True
@@ -881,7 +869,7 @@ class ShadowScanApp(ctk.CTk):
         self.stop_event.clear()
         self.live = self._new_live()
         self.donut_progress = 1.0
-        self.scan_btn.configure(text="Annuler", fg_color=col("danger"), hover_color=col("danger_h"))
+        self.scan_btn.configure(text=tr("Annuler"), fg_color=col("danger"), hover_color=col("danger_h"))
         self.progress.configure(mode="indeterminate")
         self.progress.start()
         calc = self.hash_var.get()
@@ -902,13 +890,19 @@ class ShadowScanApp(ctk.CTk):
                     top.sort(key=lambda t: -t[1])
                     del top[8:]
 
+        def on_hash(done, total, path):
+            with self.lock:
+                live["path"] = tr("Recherche des doublons, {n} %", n=100 * done // max(1, total)) + f" : {path}"
+
+        exclude = [Path(self.output_var.get()).expanduser(), data_dir()]
+
         def worker():
             try:
                 records, errors = scan_directory(root, calculate_hash=calc, progress=on_progress,
-                                                 stop_event=self.stop_event)
+                                                 stop_event=self.stop_event, exclude=exclude, hash_progress=on_hash)
                 self.result = ("ok", records, errors, analyze_files(records))
             except Exception as exc:  # noqa: BLE001
-                self.result = ("err", str(exc))
+                self.result = ("err", tr(describe(exc)))
 
         threading.Thread(target=worker, daemon=True).start()
         self.after(100, self._tick)
@@ -923,7 +917,8 @@ class ShadowScanApp(ctk.CTk):
         self.stats["errs"].var.set(str(errs))
         short = path if len(path) < 95 else "…" + path[-92:]
         rate = count / elapsed if elapsed > 0 else 0
-        self.ticker.configure(text=f"{short}\n{format_duration(elapsed)}  ·  {rate:,.0f} fichiers/s".replace(",", " "))
+        pace = tr("{n} fichiers/s", n=f"{rate:,.0f}".replace(",", " "))
+        self.ticker.configure(text=f"{short}\n{format_duration(elapsed)}  ·  {pace}")
         self.draw_donut()
         self.draw_top()
         if self.result is None:
@@ -936,10 +931,10 @@ class ShadowScanApp(ctk.CTk):
         self.progress.configure(mode="determinate")
         self.progress.set(1)
         self.scanning = False
-        self.scan_btn.configure(text="Lancer le scan", state="normal", fg_color=col("accent"),
+        self.scan_btn.configure(text=tr("Lancer le scan"), state="normal", fg_color=col("accent"),
                                 hover_color=col("accent_h"))
         if self.result[0] == "err":
-            self.ticker.configure(text="Échec du scan.")
+            self.ticker.configure(text=tr("Échec du scan."))
             notify(self, "error", self.result[1])
             return
         _, self.records, self.errors, self.analysis = self.result
@@ -951,13 +946,13 @@ class ShadowScanApp(ctk.CTk):
         self.stats["sus"].var.set(str(len(a["suspicious_files"])))
         self.stats["errs"].var.set(str(len(self.errors)))
         elapsed = time.monotonic() - self.live["start"]
-        self.ticker.configure(text=("Scan interrompu (résultats partiels)" if cancelled else "Scan terminé")
-                              + f" en {format_duration(elapsed)} · {len(self.records):,} fichiers".replace(",", " "))
-        self.dash_sub.configure(text=f"Dernier scan : {self.folder_var.get()}")
+        self.ticker.configure(text=(tr("Scan interrompu (résultats partiels)") if cancelled else tr("Scan terminé"))
+                              + f" · {format_duration(elapsed)} · " + tr("{n} fichiers", n=len(self.records)))
+        self.dash_sub.configure(text=tr("Dernier scan : {path}", path=self.folder_var.get()))
         self._refresh_tables()
         self.export_reports(silent=True)
         self._animate_donut(0.0)
-        self.toast("Scan interrompu" if cancelled else "Scan terminé · rapports exportés")
+        self.toast(tr("Scan interrompu") if cancelled else tr("Scan terminé · rapports exportés"))
 
     def _animate_donut(self, p):
         self.donut_progress = min(1.0, p)
@@ -985,23 +980,23 @@ class ShadowScanApp(ctk.CTk):
         box = (cx - size / 2 + t / 2, cy - size / 2 + t / 2, cx + size / 2 - t / 2, cy + size / 2 - t / 2)
         c.create_oval(*box, outline=cur("card2"), width=t)
         if total <= 0:
-            c.create_text(cx, cy - 8, text="Aucune donnée", fill=cur("muted"), font=(FONT, 12, "bold"))
-            c.create_text(cx, cy + 12, text="Lance un scan", fill=cur("muted"), font=(FONT, 10))
+            c.create_text(cx, cy - 8, text=tr("Aucune donnée"), fill=cur("muted"), font=(FONT, 12, "bold"))
+            c.create_text(cx, cy + 12, text=tr("Lance un scan"), fill=cur("muted"), font=(FONT, 10))
             return
         angle = 90.0
-        for i, (cat, sz) in enumerate(cats):
+        for i, (_cat, sz) in enumerate(cats):
             ext = -360.0 * sz / total * self.donut_progress
             if abs(ext) > 0.3:
                 c.create_arc(*box, start=angle, extent=max(ext, -359.9), style="arc", width=t,
                              outline=DONUT_COLORS[i % len(DONUT_COLORS)])
             angle += ext
         c.create_text(cx, cy - 10, text=format_size(total), fill=cur("text"), font=(FONT, 17, "bold"))
-        c.create_text(cx, cy + 14, text="analysés", fill=cur("muted"), font=(FONT, 10))
+        c.create_text(cx, cy + 14, text=tr("analysés"), fill=cur("muted"), font=(FONT, 10))
         lx, y = cx + size / 2 + 36, max(14, cy - min(len(cats), 9) * 15)
         for i, (cat, sz) in enumerate(cats[:9]):
             colr = DONUT_COLORS[i % len(DONUT_COLORS)]
             c.create_oval(lx, y + 4, lx + 10, y + 14, fill=colr, outline=colr)
-            c.create_text(lx + 18, y + 9, text=CAT_LABELS.get(cat, cat), anchor="w", fill=cur("text"),
+            c.create_text(lx + 18, y + 9, text=tr(CAT_LABELS.get(cat, cat)), anchor="w", fill=cur("text"),
                           font=(FONT, 10, "bold"))
             c.create_text(w - 12, y + 9, text=f"{format_size(sz)}  {100 * sz / total:.0f} %", anchor="e",
                           fill=cur("muted"), font=(FONT, 9))
@@ -1019,7 +1014,7 @@ class ShadowScanApp(ctk.CTk):
             items = sorted(((r["name"], r["size_bytes"], r["path"]) for r in self.records),
                            key=lambda t: -t[1])[:8]
         if not items:
-            c.create_text(w / 2, h / 2, text="Aucune donnée", fill=cur("muted"), font=(FONT, 12, "bold"))
+            c.create_text(w / 2, h / 2, text=tr("Aucune donnée"), fill=cur("muted"), font=(FONT, 12, "bold"))
             return
         biggest = items[0][1] or 1
         y = 6
@@ -1034,17 +1029,17 @@ class ShadowScanApp(ctk.CTk):
     # --- tableaux ---
     def _refresh_tables(self):
         a = self.analysis
-        cats = ["Toutes"] + sorted({r["category"] for r in self.records})
+        cats = [tr("Toutes")] + sorted({r["category"] for r in self.records})
         self.files_page.cat_menu.configure(values=cats)
-        self.files_page.category_var.set("Toutes")
+        self.files_page.category_var.set(tr("Toutes"))
         self.refresh_files()
 
         size_by_path = {r["path"]: r["size_bytes"] for r in self.records}
         self.dups_page.clear()
         for g in sorted(a["duplicate_groups"], key=lambda g: -duplicate_waste(g, size_by_path)):
             self.dups_page.add((len(g["paths"]), format_size(duplicate_waste(g, size_by_path)),
-                                g["sha256"][:16] + "…", " | ".join(g["paths"])))
-        empty = "Hachage désactivé : pas de détection de doublons." if not self.hash_var.get() else None
+                                g["sha256"][:16] + "…", " | ".join(g["paths"])), data=g["paths"])
+        empty = tr("Hachage désactivé : pas de détection de doublons.") if not self.hash_var.get() else None
         self.dups_page.finish(empty)
         self.sus_page.clear()
         for r in a["suspicious_files"]:
@@ -1052,11 +1047,11 @@ class ShadowScanApp(ctk.CTk):
         self.sus_page.finish()
         self.errs_page.clear()
         for e in self.errors:
-            self.errs_page.add((e["path"], e["error"]))
+            self.errs_page.add((e["path"], tr(e["error"])))
         self.errs_page.finish()
         for key, n in (("dups", len(a["duplicate_groups"])), ("sus", len(a["suspicious_files"])),
                        ("errs", len(self.errors))):
-            label = dict(self.PAGES)[key]
+            label = tr(dict(self.PAGES)[key])
             self.nav[key].configure(text=f"{label}   ({n})" if n else label)
 
     def refresh_files(self):
@@ -1064,21 +1059,21 @@ class ShadowScanApp(ctk.CTk):
         p.clear()
         shown = filter_records(self.records, p.search_var.get(), p.category_var.get())
         for r in shown[:20000]:
-            p.add((r["name"], CAT_LABELS.get(r["category"], r["category"]), format_size(r["size_bytes"]),
+            p.add((r["name"], tr(CAT_LABELS.get(r["category"], r["category"])), format_size(r["size_bytes"]),
                    r["modified_utc"][:19], r["path"]))
-        p.finish("Aucun fichier ne correspond." if self.records else None)
-        extra = " (affichage limité à 20 000)" if len(shown) > 20000 else ""
-        p.count_label.configure(text=f"{len(shown):,} / {len(self.records):,} fichiers{extra}".replace(",", " "))
+        p.finish(tr("Aucun fichier ne correspond.") if self.records else None)
+        extra = tr(" (affichage limité à 20 000)") if len(shown) > 20000 else ""
+        p.count_label.configure(text=tr("{n} / {total} fichiers", n=len(shown), total=len(self.records)) + extra)
 
     # --- rangement (IA locale) ---
     def _build_organizer(self):
         p = TablePage(
-            self.content, self, "Rangement",
-            "Classe les fichiers d'un dossier. Rien n'est déplacé avant ta validation.",
-            [("sel", ""), ("name", "Fichier"), ("size", "Taille"), ("dest", "Dossier proposé"),
-             ("src", "Source"), ("path", "Chemin")],
+            self.content, self, tr("Rangement"),
+            tr("Classe les fichiers d'un dossier. Rien n'est déplacé avant ta validation."),
+            [("sel", ""), ("name", tr("Fichier")), ("size", tr("Taille")), ("dest", tr("Dossier proposé")),
+             ("src", tr("Source")), ("path", tr("Chemin"))],
             [36, 280, 90, 240, 80, 520], path_col=5,
-            empty_text="Aucun plan. Choisis un dossier puis clique sur « Générer le plan ».")
+            empty_text=tr("Aucun plan. Choisis un dossier puis clique sur « Générer le plan »."))
         self.org_page = p
         head = p.winfo_children()[0]
 
@@ -1087,33 +1082,33 @@ class ShadowScanApp(ctk.CTk):
         r1 = ctk.CTkFrame(ctrl, fg_color="transparent")
         r1.pack(fill="x", padx=16, pady=(14, 6))
         ctk.CTkEntry(r1, textvariable=self.folder_var, height=36, corner_radius=5,
-                     placeholder_text="Dossier à ranger").pack(side="left", fill="x", expand=True)
-        ctk.CTkButton(r1, text="Parcourir…", width=100, height=36, corner_radius=5, fg_color=col("card2"),
+                     placeholder_text=tr("Dossier à ranger")).pack(side="left", fill="x", expand=True)
+        ctk.CTkButton(r1, text=tr("Parcourir…"), width=100, height=36, corner_radius=5, fg_color=col("card2"),
                       hover_color=col("border"), text_color=col("text"), command=self._choose_folder
                       ).pack(side="left", padx=(10, 0))
 
         r2 = ctk.CTkFrame(ctrl, fg_color="transparent")
         r2.pack(fill="x", padx=16, pady=(0, 6))
-        ctk.CTkCheckBox(r2, text="Classer avec Ollama (IA locale)", variable=self.org_ai_var, checkbox_height=20,
+        ctk.CTkCheckBox(r2, text=tr("Classer avec Ollama (IA locale)"), variable=self.org_ai_var, checkbox_height=20,
                         checkbox_width=20, fg_color=col("accent"), hover_color=col("accent_h")
                         ).pack(side="left")
-        self.model_menu = ctk.CTkOptionMenu(r2, variable=self.org_model_var, values=["(aucun modèle)"], width=230,
+        self.model_menu = ctk.CTkOptionMenu(r2, variable=self.org_model_var, values=[tr("(aucun modèle)")], width=230,
                                             height=32, corner_radius=5, fg_color=col("card2"),
                                             button_color=col("card2"), button_hover_color=col("border"),
                                             text_color=col("text"))
         self.model_menu.pack(side="left", padx=(12, 0))
-        ctk.CTkButton(r2, text="Actualiser", width=90, height=32, corner_radius=5, fg_color=col("card2"),
+        ctk.CTkButton(r2, text=tr("Actualiser"), width=90, height=32, corner_radius=5, fg_color=col("card2"),
                       hover_color=col("border"), text_color=col("text"), command=self.refresh_models
                       ).pack(side="left", padx=(6, 0))
         ctk.CTkEntry(r2, textvariable=self.org_url_var, width=200, height=32, corner_radius=5
                      ).pack(side="left", padx=(10, 0))
-        ctk.CTkCheckBox(r2, text="Inclure les sous-dossiers", variable=self.org_sub_var,
+        ctk.CTkCheckBox(r2, text=tr("Inclure les sous-dossiers"), variable=self.org_sub_var,
                         checkbox_height=20, checkbox_width=20, fg_color=col("accent"),
                         hover_color=col("accent_h")).pack(side="right")
 
         r3 = ctk.CTkFrame(ctrl, fg_color="transparent")
         r3.pack(fill="x", padx=16, pady=(0, 14))
-        self.org_gen_btn = ctk.CTkButton(r3, text="Générer le plan", width=170, height=38, corner_radius=5,
+        self.org_gen_btn = ctk.CTkButton(r3, text=tr("Générer le plan"), width=170, height=38, corner_radius=5,
                                          font=ctk.CTkFont(size=14, weight="bold"), fg_color=col("accent"),
                                          hover_color=col("accent_h"), command=self.toggle_plan)
         self.org_gen_btn.pack(side="left")
@@ -1122,7 +1117,8 @@ class ShadowScanApp(ctk.CTk):
         self.org_progress = ctk.CTkProgressBar(box, height=6, progress_color=col("accent"), fg_color=col("card2"))
         self.org_progress.set(0)
         self.org_progress.pack(fill="x", pady=(6, 0))
-        self.org_status = ctk.CTkLabel(box, text="Seuls les fichiers placés directement dans le dossier sont classés.",
+        self.org_status = ctk.CTkLabel(box,
+                                       text=tr("Seuls les fichiers placés directement dans le dossier sont classés."),
                                        text_color=col("muted"), anchor="w", font=ctk.CTkFont(size=12))
         self.org_status.pack(fill="x", pady=(4, 0))
 
@@ -1130,14 +1126,14 @@ class ShadowScanApp(ctk.CTk):
         bar.pack(fill="x", pady=(10, 0))
         self.org_summary = ctk.CTkLabel(bar, text="", text_color=col("muted"))
         self.org_summary.pack(side="left")
-        self.org_apply_btn = ctk.CTkButton(bar, text="Appliquer le plan", width=160, height=38, corner_radius=5,
+        self.org_apply_btn = ctk.CTkButton(bar, text=tr("Appliquer le plan"), width=160, height=38, corner_radius=5,
                                            font=ctk.CTkFont(size=14, weight="bold"), fg_color=col("ok"),
                                            hover_color=col("ok"), state="disabled", command=self.apply_plan)
         self.org_apply_btn.pack(side="right")
-        for text, width, cmd in (("Annuler le rangement", 170, self.undo_last),
-                                 ("Changer le dossier…", 150, self.change_folder),
-                                 ("Tout décocher", 110, lambda: self._org_set_all(False)),
-                                 ("Tout cocher", 100, lambda: self._org_set_all(True))):
+        for text, width, cmd in ((tr("Annuler le rangement"), 170, self.undo_last),
+                                 (tr("Changer le dossier…"), 150, self.change_folder),
+                                 (tr("Tout décocher"), 110, lambda: self._org_set_all(False)),
+                                 (tr("Tout cocher"), 100, lambda: self._org_set_all(True))):
             ctk.CTkButton(bar, text=text, width=width, height=38, corner_radius=5, fg_color=col("card2"),
                           hover_color=col("border"), text_color=col("text"), command=cmd
                           ).pack(side="right", padx=(0, 8))
@@ -1152,14 +1148,14 @@ class ShadowScanApp(ctk.CTk):
     def refresh_models(self):
         url = self.org_url_var.get().strip() or organizer.DEFAULT_URL
         self._models_loaded = True
-        self.org_status.configure(text="Recherche d'Ollama…", text_color=col("muted"))
+        self.org_status.configure(text=tr("Recherche d'Ollama…"), text_color=col("muted"))
         out = {}
 
         def worker():
             try:
                 out["models"] = organizer.list_models(url)
             except (OSError, ValueError) as exc:
-                out["error"] = str(getattr(exc, "reason", exc))
+                out["error"] = tr(describe(exc))
 
         def poll():
             if not out:
@@ -1169,16 +1165,17 @@ class ShadowScanApp(ctk.CTk):
                 self.model_menu.configure(values=out["models"])
                 if self.org_model_var.get() not in out["models"]:
                     self.org_model_var.set(out["models"][0])
-                self.org_status.configure(text=f"Ollama : {len(out['models'])} modèle(s) disponible(s).",
+                self.org_status.configure(text=tr("Ollama : {n} modèle(s) disponible(s).", n=len(out["models"])),
                                           text_color=col("ok"))
             elif "models" in out:
-                self.model_menu.configure(values=["(aucun modèle)"])
-                self.org_model_var.set("(aucun modèle)")
-                self.org_status.configure(text="Ollama répond mais aucun modèle n'est installé (ollama pull …).",
+                self.model_menu.configure(values=[tr("(aucun modèle)")])
+                self.org_model_var.set(tr("(aucun modèle)"))
+                self.org_status.configure(text=tr("Ollama répond mais aucun modèle n'est installé (ollama pull …)."),
                                           text_color=col("warn"))
             else:
                 self.org_status.configure(
-                    text=f"Ollama injoignable ({out['error']}). Lance-le, ou décoche l'IA pour utiliser les règles.",
+                    text=tr("Ollama injoignable ({reason}). Lance-le, ou décoche l'IA pour utiliser les règles.",
+                            reason=out["error"]),
                     text_color=col("warn"))
 
         threading.Thread(target=worker, daemon=True).start()
@@ -1187,58 +1184,59 @@ class ShadowScanApp(ctk.CTk):
     def toggle_plan(self):
         if self.org_busy:
             self.org_stop.set()
-            self.org_gen_btn.configure(text="Arrêt…", state="disabled")
+            self.org_gen_btn.configure(text=tr("Arrêt…"), state="disabled")
         else:
             self.generate_plan()
 
     def generate_plan(self):
         root = Path(self.folder_var.get()).expanduser()
         if not root.is_dir():
-            notify(self, "error", f"Dossier invalide :\n{root}")
+            notify(self, "error", tr("Dossier invalide : {path}", path=root))
             return
         reason = organizer.is_protected_root(root)
         if reason:
-            notify(self, "error", f"Rangement refusé : {reason}\n{root}")
+            notify(self, "error", tr("Rangement refusé : {reason}", reason=tr(reason)) + f"\n{root}")
             return
         use_ai = self.org_ai_var.get()
         model = self.org_model_var.get()
-        if use_ai and model in ("", "(aucun modèle)"):
-            notify(self, "info", "Aucun modèle Ollama sélectionné. Clique sur Actualiser ou décoche l'IA.")
+        if use_ai and model in ("", tr("(aucun modèle)")):
+            notify(self, "info", tr("Aucun modèle Ollama sélectionné. Clique sur Actualiser ou décoche l'IA."))
             return
         recursive = self.org_sub_var.get()
         if recursive and not confirm(
-                self, "Inclure les sous-dossiers va sortir les fichiers de leur arborescence "
-                      "(projets, albums…) pour les ranger à la racine choisie.",
-                confirm_text="Continuer"):
+                self, tr("Inclure les sous-dossiers va sortir les fichiers de leur arborescence "
+                         "(projets, albums…) pour les ranger à la racine choisie."),
+                confirm_text=tr("Continuer")):
             return
         url = self.org_url_var.get().strip() or organizer.DEFAULT_URL
         if use_ai and not organizer.is_local_url(url):
-            notify(self, "error", "L'URL d'Ollama doit rester locale (localhost ou 127.0.0.1).\n"
-                "Les noms de fichiers ne doivent pas quitter la machine.")
+            notify(self, "error", tr("L'adresse d'Ollama doit rester sur cette machine (localhost ou 127.0.0.1) : "
+                                     "les noms de fichiers ne doivent pas la quitter."))
             return
         self.org_root = root.resolve()
         self.org_busy = True
         self.org_stop.clear()
         self.org_state = {"done": 0, "total": 0, "result": None}
         state = self.org_state
-        self.org_gen_btn.configure(text="Annuler", fg_color=col("danger"), hover_color=col("danger_h"))
+        self.org_gen_btn.configure(text=tr("Annuler"), fg_color=col("danger"), hover_color=col("danger_h"))
         self.org_apply_btn.configure(state="disabled")
         self.org_progress.configure(mode="indeterminate")
         self.org_progress.start()
-        self.org_status.configure(text="Lecture du dossier…", text_color=col("muted"))
+        self.org_status.configure(text=tr("Lecture du dossier…"), text_color=col("muted"))
 
         def on_progress(done, total):
             state["done"], state["total"] = done, total
 
+        exclude = [Path(self.output_var.get()).expanduser(), data_dir()]  # variables Tk : lues hors du thread
+
         def worker():
             try:
-                out = Path(self.output_var.get()).expanduser()
-                records = organizer.list_files(root, recursive, exclude=[out])
+                records = organizer.list_files(root, recursive, exclude=exclude)
                 state["total"] = len(records)
                 moves, warnings = organizer.build_plan(root, records, use_ai, model, url, self.org_stop, on_progress)
                 state["result"] = ("ok", moves, warnings, len(records))
             except Exception as exc:  # noqa: BLE001
-                state["result"] = ("err", str(exc))
+                state["result"] = ("err", tr(describe(exc)))
 
         threading.Thread(target=worker, daemon=True).start()
         self.after(150, self._poll_plan)
@@ -1252,20 +1250,20 @@ class ShadowScanApp(ctk.CTk):
                     self.org_progress.stop()
                     self.org_progress.configure(mode="determinate")
                 self.org_progress.set(st["done"] / st["total"])
-                self.org_status.configure(text=f"{spin} L'IA analyse les noms : {st['done']} / {st['total']}",
-                                          text_color=col("muted"))
+                reading = tr("Le modèle local lit les noms : {n} sur {total}", n=st["done"], total=st["total"])
+                self.org_status.configure(text=f"{spin} {reading}", text_color=col("muted"))
             else:
-                self.org_status.configure(text=f"{spin} Lecture du dossier…", text_color=col("muted"))
+                self.org_status.configure(text=f"{spin} {tr('Lecture du dossier…')}", text_color=col("muted"))
             self.after(150, self._poll_plan)
             return
         self.org_progress.stop()
         self.org_progress.configure(mode="determinate")
         self.org_progress.set(1)
         self.org_busy = False
-        self.org_gen_btn.configure(text="Générer le plan", state="normal", fg_color=col("accent"),
+        self.org_gen_btn.configure(text=tr("Générer le plan"), state="normal", fg_color=col("accent"),
                                    hover_color=col("accent_h"))
         if st["result"][0] == "err":
-            self.org_status.configure(text="Échec de la génération du plan.", text_color=col("danger"))
+            self.org_status.configure(text=tr("Échec de la génération du plan."), text_color=col("danger"))
             notify(self, "error", st["result"][1])
             return
         _, self.org_moves, warnings, n_files = st["result"]
@@ -1276,33 +1274,33 @@ class ShadowScanApp(ctk.CTk):
         else:
             ai = sum(1 for m in self.org_moves if m["source"] == "IA")
             self.org_status.configure(
-                text=("Plan interrompu (règles pour le reste). " if cancelled else "Plan prêt. ")
-                     + f"{n_files} fichier(s) analysé(s), {ai} dossier(s) choisi(s) par l'IA.",
+                text=(tr("Plan interrompu (règles pour le reste).") if cancelled else tr("Plan prêt.")) + " "
+                     + tr("{n} fichier(s) analysé(s), {ai} dossier(s) choisi(s) par l'IA.", n=n_files, ai=ai),
                 text_color=col("ok"))
 
     def _org_fill(self):
         p = self.org_page
         p.clear()
         for m in self.org_moves:
-            p.add(("✓" if m["checked"] else "", m["name"], format_size(m["size"]), m["folder"], m["source"],
-                   m["src"]), data=m, tags=(f"src-{m['source']}",))
-        p.finish("Rien à ranger : tout est déjà à sa place." if self.org_root else None)
+            p.add(("✓" if m["checked"] else "", m["name"], format_size(m["size"]), m["folder"],
+                   tr(m["source"]), m["src"]), data=m, tags=(f"src-{m['source']}",))
+        p.finish(tr("Rien à ranger : tout est déjà à sa place.") if self.org_root else None)
         self._org_update_summary()
 
     def _org_update_summary(self):
         chosen = [m for m in self.org_moves if m["checked"]]
         folders = {m["folder"] for m in chosen}
-        self.org_summary.configure(text=f"{len(chosen)}/{len(self.org_moves)} fichiers · "
-                                        f"{len(folders)} dossiers" if self.org_moves else "")
+        self.org_summary.configure(text=tr("{n} / {total} fichiers", n=len(chosen), total=len(self.org_moves)) + " · "
+                                   + tr("{n} dossiers", n=len(folders)) if self.org_moves else "")
         self.org_apply_btn.configure(state="normal" if chosen and not self.org_busy else "disabled",
-                                     text=f"Appliquer ({len(chosen)})" if chosen else "Appliquer le plan")
+                                     text=tr("Appliquer ({n})", n=len(chosen)) if chosen else tr("Appliquer le plan"))
 
     def _org_set_row(self, iid):
         m = self.org_page.row_data[iid]
         tree = self.org_page.tree
         parity = "odd" if tree.index(iid) % 2 else "even"
         tree.item(iid, values=("✓" if m["checked"] else "", m["name"], format_size(m["size"]),
-                               m["folder"], m["source"], m["src"]),
+                               m["folder"], tr(m["source"]), m["src"]),
                   tags=(parity, f"src-{m['source']}"))
 
     def _org_set_all(self, value):
@@ -1332,7 +1330,7 @@ class ShadowScanApp(ctk.CTk):
     def change_folder(self):
         sel = self.org_page.tree.selection()
         if not sel:
-            self.toast("Sélectionne d'abord des lignes")
+            self.toast(tr("Sélectionne d'abord des lignes"))
             return
         rows = [self.org_page.row_data[i] for i in sel if i in self.org_page.row_data]
         if not rows:
@@ -1344,7 +1342,7 @@ class ShadowScanApp(ctk.CTk):
         if dlg.result is None:
             return
         for m in rows:
-            m["folder"], m["source"], m["checked"] = dlg.result, "Manuel", True
+            m["folder"], m["source"], m["checked"] = dlg.result, mark("Manuel"), True
         for iid in sel:
             if iid in self.org_page.row_data:
                 self._org_set_row(iid)
@@ -1356,9 +1354,10 @@ class ShadowScanApp(ctk.CTk):
             return
         n_dirs = len({m["folder"] for m in chosen})
         if not confirm(
-                self, f"Déplacer {len(chosen)} fichier(s) vers {n_dirs} dossier(s) dans :\n{self.org_root}\n\n"
-                      "Aucun fichier ne sera supprimé ni écrasé. Tu pourras annuler ensuite.",
-                confirm_text="Déplacer"):
+                self, tr("Déplacer {n} fichier(s) vers {dirs} dossier(s) dans :", n=len(chosen), dirs=n_dirs)
+                + f"\n{self.org_root}\n\n"
+                + tr("Aucun fichier ne sera supprimé ni écrasé. Tu pourras annuler ensuite."),
+                confirm_text=tr("Déplacer")):
             return
         self.org_busy = True
         self.org_stop.clear()
@@ -1368,9 +1367,9 @@ class ShadowScanApp(ctk.CTk):
         self.org_apply_btn.configure(state="disabled")
         # Le bouton « Générer le plan » devient le bouton d'annulation du rangement
         # (toggle_plan pose org_stop quand org_busy est vrai).
-        self.org_gen_btn.configure(text="Annuler", state="normal", fg_color=col("danger"),
+        self.org_gen_btn.configure(text=tr("Annuler"), state="normal", fg_color=col("danger"),
                                    hover_color=col("danger_h"))
-        self.org_status.configure(text="Déplacement en cours…", text_color=col("muted"))
+        self.org_status.configure(text=tr("Déplacement en cours…"), text_color=col("muted"))
 
         def on_progress(done, total):
             state["done"] = done
@@ -1380,7 +1379,7 @@ class ShadowScanApp(ctk.CTk):
                 state["result"] = ("ok", organizer.apply_moves(root, self.org_moves, journal_dir,
                                                                self.org_stop, on_progress))
             except Exception as exc:  # noqa: BLE001
-                state["result"] = ("err", str(exc))
+                state["result"] = ("err", tr(describe(exc)))
 
         threading.Thread(target=worker, daemon=True).start()
         self.after(150, self._poll_apply)
@@ -1390,15 +1389,15 @@ class ShadowScanApp(ctk.CTk):
         if st["result"] is None:
             self.org_progress.set(st["done"] / max(1, st["total"]))
             self.org_status.configure(
-                text=f"{self._spin()} Déplacement en cours… {st['done']} / {st['total']}",
+                text=f"{self._spin()} {tr('Déplacement en cours…')} {st['done']} / {st['total']}",
                 text_color=col("muted"))
             self.after(150, self._poll_apply)
             return
         self.org_busy = False
-        self.org_gen_btn.configure(text="Générer le plan", state="normal", fg_color=col("accent"),
+        self.org_gen_btn.configure(text=tr("Générer le plan"), state="normal", fg_color=col("accent"),
                                    hover_color=col("accent_h"))
         if st["result"][0] == "err":
-            self.org_status.configure(text="Échec du rangement.", text_color=col("danger"))
+            self.org_status.configure(text=tr("Échec du rangement."), text_color=col("danger"))
             notify(self, "error", st["result"][1])
             self._org_update_summary()
             return
@@ -1406,69 +1405,70 @@ class ShadowScanApp(ctk.CTk):
         self.org_progress.set(1)
         self.org_moves = [m for m in self.org_moves if m["src"] not in res["moved_paths"]]
         self._org_fill()
-        self.org_status.configure(text=f"{res['moved']} fichier(s) rangé(s). Journal : {res['journal']}",
+        self.org_status.configure(text=tr("{n} fichier(s) rangé(s).", n=res["moved"]) + f" {res['journal']}",
                                   text_color=col("ok"))
-        self.toast(f"{res['moved']} fichier(s) rangé(s)")
+        self.toast(tr("{n} fichier(s) rangé(s).", n=res["moved"]))
         if res["skipped"]:
             lines = "\n".join(f"{Path(p).name} : {why}" for p, why in res["skipped"][:12])
-            notify(self, "warning", f"{len(res['skipped'])} fichier(s) non déplacé(s) :\n{lines}")
+            notify(self, "warning", tr("{n} fichier(s) non déplacé(s) :", n=len(res["skipped"])) + f"\n{lines}")
 
     def undo_last(self):
         if self.org_busy:
             return
-        journal_dir = Path(self.output_var.get()).expanduser().resolve() / "journals"
-        path = organizer.latest_journal(journal_dir) if journal_dir.is_dir() else None
+        path = organizer.latest_journal(journal_dirs(self.output_var.get()))
         if path is None:
-            notify(self, "info", "Aucun rangement à annuler.")
+            notify(self, "info", tr("Aucun rangement à annuler."))
             return
-        if not confirm(self, f"Remettre les fichiers à leur place d'origine ?\n{path.name}",
-                       confirm_text="Remettre en place"):
+        journal = organizer.read_journal(path)
+        if not confirm(self, tr("Remettre {n} fichier(s) à leur place d'origine ?", n=len(journal["moves"]))
+                       + f"\n{journal.get('root', path.name)}", confirm_text=tr("Remettre en place")):
             return
 
         def run():
             res = organizer.undo_journal(path)
             self.org_moves = []
             self._org_fill()
-            self.org_status.configure(text=f"{res['restored']} fichier(s) remis en place.", text_color=col("ok"))
-            self.toast(f"{res['restored']} fichier(s) restauré(s)")
+            done = tr("{n} fichier(s) remis en place.", n=res["restored"])
+            self.org_status.configure(text=done, text_color=col("ok"))
+            self.toast(done)
             if res["failed"]:
                 lines = "\n".join(f"{Path(p).name} : {why}" for p, why in res["failed"][:12])
-                notify(self, "warning", f"{len(res['failed'])} fichier(s) non restauré(s) :\n{lines}")
+                notify(self, "warning", tr("{n} fichier(s) non remis en place :", n=len(res["failed"])) + f"\n{lines}")
 
         self.safe(run)
 
     # --- rapports ---
     def export_reports(self, silent=False):
         if not self.analysis:
-            notify(self, "info", "Lance d'abord un scan.")
+            notify(self, "info", tr("Lance d'abord un scan."))
             return
         out = Path(self.output_var.get()).expanduser().resolve()
         try:
             write_reports(self.records, self.analysis, self.errors, out)
             self.refresh_report_rows()
             if not silent:
-                self.toast("Rapports exportés")
+                self.toast(tr("Rapports exportés"))
         except OSError as exc:
-            notify(self, "error", f"Impossible d'écrire les rapports :\n{exc}")
+            notify(self, "error", tr("Impossible d'écrire les rapports : {reason}", reason=tr(describe(exc))))
 
     def refresh_report_rows(self):
         out = Path(self.output_var.get()).expanduser().resolve()
         for name, label in self.report_rows.items():
             f = out / name
             label.configure(text=f"{format_size(f.stat().st_size)}  ·  {f}" if f.is_file()
-                            else "pas encore généré")
+                            else tr("pas encore généré"))
 
     def _open_report_dir(self):
         out = Path(self.output_var.get()).expanduser().resolve()
         if not out.is_dir():
-            notify(self, "info", "Aucun rapport pour l'instant. Lance un scan.")
+            notify(self, "info", tr("Aucun rapport pour l'instant. Lance un scan."))
             return
         self.safe(lambda: open_in_system(out))
 
     def _open_report(self, name):
         p = Path(self.output_var.get()).expanduser().resolve() / name
         if not p.is_file():
-            notify(self, "info", f"{name} n'existe pas encore. Lance un scan.")
+            notify(self, "info", tr("{name} n'existe pas encore. Lance un scan.", name=name))
             return
         self.safe(lambda: open_in_system(p))
 

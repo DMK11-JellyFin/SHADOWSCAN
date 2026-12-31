@@ -1,0 +1,8 @@
+# Réglages des outils de développement uniquement (SHADOWSCAN se lance avec main.py).
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "PIE", "BLE", "RUF100"]
+ignore = ["SIM105"]  # try/except/pass avec un commentaire dit pourquoi l'erreur est sans conséquence

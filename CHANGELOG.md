@@ -1,5 +1,71 @@
 # Changelog
 
+## [2.0.0] — 2026-12-31
+
+### Interface
+- Nouvelle interface, ouverte par défaut par `SHADOWSCAN.exe`. Chaque fichier est un objet posé au sol, éclairé par
+  trois lampes de couleur que tient la souris. Le désordre se range sous vos yeux, une copie n'a pas d'ombre, un nom
+  trompeur est trahi par la sienne. L'ancienne interface reste disponible avec `--gui` et prend le relais si WebView2
+  manque.
+- La scène se passe de bibliothèque externe, se met en veille quand elle ne sert pas et respecte le réglage « moins
+  d'animations ». Sans carte graphique, la liste prend sa place.
+- Le détail d'un fichier s'affiche dans l'étiquette en haut à gauche, jamais par-dessus la liste. Pour changer sa
+  destination, on clique un dossier au sol ou on écrit son nom.
+- La barre de titre est dessinée par l'application, sous Windows comme sous Linux : le nom est l'onglet du dossier, et il
+  réagit à ce qui se passe. Déplacement, ancrage et redimensionnement restent ceux du système.
+- Le thème sombre éteint la pièce : le sol est presque noir et la souris porte la seule lumière. Chaque couleur y a un
+  sens, orange pour ce qui va bouger, turquoise pour les copies, rose pour les pièges.
+- Français et anglais : l'application suit la langue de l'ordinateur, et un bouton en change sans refaire l'analyse. Les
+  dossiers créés, les règles et les consignes de l'IA suivent. `--lang` pour la ligne de commande. Le README existe dans les deux langues.
+- Les copies peuvent être mises à la Corbeille, ensemble ou une par une, après une comparaison octet par octet avec le
+  fichier qui reste. Refusé là où Windows effacerait pour de bon.
+- La liste n'est plus limitée à 3 000 lignes : essayée avec 60 000 fichiers.
+- Historique de tous les rangements, annulables même après avoir fermé l'application.
+- L'IA et les déplacements peuvent être arrêtés en cours de route.
+- La couleur du système n'est plus reprise par défaut (Réglages).
+
+### Destinations
+- « Mes dossiers » : on crée ses propres dossiers et sous-dossiers (« Licence 2 », un dossier par matière, « Sauvegardes »)
+  depuis l'application, et chacun reçoit les fichiers qui portent son nom, son abréviation ou les mots qu'on lui ajoute.
+- « Ranger dans vos dossiers Windows » : photos dans Images, vidéos dans Vidéos, musique dans Musique, documents par
+  sujet dans Documents.
+- Les documents sont classés par sujet quand un mot ne laisse aucun doute (« facture », « CV », « TP3 »…).
+- Les dossiers déjà présents sont réutilisés, accents et synonymes compris.
+
+### IA locale
+- Le modèle n'est plus consulté que pour les documents au nom ambigu. Il choisit dans une liste, et sa réponse n'est
+  retenue que s'il la confirme une deuxième fois.
+- Avec « Mes dossiers », deux questions courtes plutôt qu'une longue : le sujet, puis lequel de vos dossiers.
+- Les modèles « cloud » d'Ollama sont refusés : ils répondent sur `localhost` mais envoient les noms sur Internet.
+- Avertissement si le modèle demande plus de mémoire qu'il n'en reste ; mémoire libérée une minute après usage.
+- `localhost` ne coûte plus deux secondes d'attente par requête sous Windows.
+
+### Linux
+- S'il manque une bibliothèque du système, SHADOWSCAN la nomme et donne la commande qui l'installe, au lieu de s'arrêter
+  sur une erreur de Python. Les README donnent l'installation pour Ubuntu, Debian et Fedora.
+- Avec certains pilotes graphiques, Qt laisse la fenêtre vide sans rien signaler. SHADOWSCAN s'en aperçoit, se rouvre
+  avec un autre réglage et le retient.
+- « Afficher dans le dossier » sélectionne le fichier dans Fichiers, Dolphin, Nemo…
+- Les rapports vont dans le vrai dossier de documents, même s'il s'appelle « Dokumente » ou « Documentos ».
+- Un chemin comme `/home/moi/Images` perdait sa première barre à l'affichage.
+
+### Corrigé
+- Une coupure entre un déplacement et l'écriture du journal faisait perdre l'annulation : l'intention est maintenant
+  écrite avant l'acte.
+- `http://127.exemple.com` et `file://` passaient pour des adresses locales.
+- Le rangement des sous-dossiers sortait des fichiers de leurs projets.
+- Sous Linux, un fichier apparu entre-temps à la destination pouvait être écrasé.
+- Noms trompeurs non détectés : `.lnk`, `.hta`, extension repoussée par des espaces, inversion U+202E.
+- Un lien physique comptait comme doublon ; un dossier illisible n'apparaissait dans aucune erreur.
+- Les fichiers OneDrive « en ligne seulement » étaient téléchargés pour calculer leur empreinte.
+- Un nom de fichier commençant par `=` pouvait être exécuté comme une formule par le tableur qui ouvre le CSV.
+- Un rapport exporté après un rangement donnait les anciens chemins.
+- Les tests écrivaient dans les vraies préférences de l'utilisateur sous Windows.
+
+### Tests et CI
+- La CI GitHub Actions annoncée en 1.1.0 n'existait pas dans le dépôt : elle est ajoutée (Windows et Ubuntu, Python
+  3.10 à 3.14, ruff).
+
 ## [1.2.0] — 2026-12-23 — « le registre » (à côté)
 
 ### Nouvelle interface, en évaluation
