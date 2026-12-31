@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from src import titlebar, webapi
+from src import titlebar, titlebar_qt, webapi
 
 
 class PageTests(unittest.TestCase):
@@ -16,24 +16,46 @@ class PageTests(unittest.TestCase):
     def test_commands_need_the_window_and_a_known_name(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(webapi.threading, "Timer") as timer:
             api = webapi.RegistreApi(tmp, Path(tmp) / "sortie")
-            self.assertFalse(api.initial()["titlebar"])
+            self.assertEqual(api.initial()["titlebar"], "")
             api.window_command("close")  # barre du système : rien à commander
-            api._hwnd = 42
+            api._handle = 42
             api.window_command("format-c")
             timer.assert_not_called()
             api.window_command("close")
             self.assertEqual(timer.call_args.args[2], (42, "close"))
-            self.assertTrue(api.initial()["titlebar"])
+            self.assertEqual(api.initial()["titlebar"], "win32")
+
+    def test_grabbing_the_window_does_not_wait(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(webapi.threading, "Timer") as timer:
+            api = webapi.RegistreApi(tmp, Path(tmp) / "sortie")
+            api._handle, api._bar = mock.Mock(), titlebar_qt
+            self.assertEqual(api.initial()["titlebar"], "qt")
+            for name in ("move", "resize-ne"):
+                api.window_command(name)
+                api._handle.order.emit.assert_called_with(name)
+            timer.assert_not_called()
+            api._bar = titlebar  # sous Windows, le vrai cadre s'en charge
+            api.window_command("move")
+            timer.assert_not_called()
 
     def test_every_button_has_its_command(self):
         page = (webapi.WEBUI / "registre.html").read_text(encoding="utf-8")
         for name in ("minimize", "maximize", "close"):
             self.assertIn(f'data-win="{name}"', page)
             self.assertIn(name, titlebar.COMMANDS)
+            self.assertIn(name, titlebar_qt.COMMANDS)
 
     def test_a_window_that_does_not_cooperate_keeps_the_system_bar(self):
         with self.assertLogs("src.titlebar", "WARNING"):
             self.assertEqual(titlebar.install(object()), 0)
+        with self.assertLogs("src.titlebar_qt", "WARNING"):
+            self.assertIsNone(titlebar_qt.install(object()))
+
+    def test_a_gtk_window_gets_its_frame_back(self):
+        window = mock.Mock(native=mock.Mock(spec=["set_decorated"]))
+        with self.assertLogs("src.titlebar_qt", "WARNING"):
+            self.assertIsNone(titlebar_qt.install(window))
+        window.native.set_decorated.assert_called_once_with(True)
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows seulement")

@@ -189,11 +189,13 @@ const tab=(()=>{
   $('#face').onclick=()=>joy(900);
   return {joy};
 })();
-// Fenêtre inactive : il dort. Sous Windows, src/titlebar.py le signale ; ailleurs, la page le voit seule.
+// Fenêtre inactive : il dort. Sous Windows, src/titlebar.py le signale ; sous Linux, la page le voit seule.
 window.__active=on=>root.toggleAttribute('data-asleep',!on);
-addEventListener('focus',()=>__active(true));addEventListener('blur',()=>{if(!settings.titlebar)__active(false)});
+addEventListener('focus',()=>__active(true));addEventListener('blur',()=>{if(settings.titlebar!=='win32')__active(false)});
+let full=null;  // sous Linux, src/titlebar_qt.py dit si la fenêtre est agrandie : la taille ne suffit pas sous Wayland
+window.__full=on=>{full=on;fullSize()};
 function fullSize(){
-  const on=Math.abs(innerWidth-screen.availWidth)<4&&Math.abs(innerHeight-screen.availHeight)<4,b=$('[data-win=maximize]');
+  const on=full??(Math.abs(innerWidth-screen.availWidth)<4&&Math.abs(innerHeight-screen.availHeight)<4),b=$('[data-win=maximize]');
   root.toggleAttribute('data-full',on);b.title=on?T('Rétablir'):T('Agrandir');b.setAttribute('aria-label',b.title);
 }
 const windowCommand=name=>api()&&api().window_command(name==='maximize'&&'full'in root.dataset?'restore':name);
@@ -202,6 +204,29 @@ document.querySelectorAll('[data-win]').forEach(b=>b.onclick=()=>windowCommand(b
 $('#dialog').addEventListener('pointerup',e=>{if(e.target!==$('#dialog'))return;
   for(const b of document.querySelectorAll('[data-win]')){const r=b.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom)windowCommand(b.dataset.win)}});
 addEventListener('resize',fullSize);fullSize();
+// Sous Linux, la fenêtre n'a plus de cadre : la page dit quand on saisit la bande du haut ou un bord.
+function grips(){
+  const strip=$('.drag'),rim=5,corner=14;let held=null;
+  const onStrip=e=>e.button===0&&e.clientY<strip.offsetHeight&&(e.target===strip||e.target===$('.top')||e.target===$('#dialog'));
+  const edge=e=>{
+    if('full'in root.dataset)return'';
+    const x=e.clientX,y=e.clientY,r=innerWidth-1-x,b=innerHeight-1-y;
+    if(Math.min(x,y,r,b)>=rim)return'';
+    return(y<corner?'n':b<corner?'s':'')+(x<corner?'w':r<corner?'e':'')||'';
+  };
+  addEventListener('pointermove',e=>{
+    if(!e.buttons){const at=edge(e);if(at)root.dataset.edge=at;else delete root.dataset.edge}
+    if(held&&e.buttons&1&&Math.hypot(e.clientX-held[0],e.clientY-held[1])>3){held=null;windowCommand('move')}
+  },true);
+  addEventListener('pointerdown',e=>{
+    held=null;const at=e.button===0&&edge(e);
+    if(at){e.preventDefault();e.stopPropagation();windowCommand('resize-'+at)}else if(onStrip(e))held=[e.clientX,e.clientY];
+  },true);
+  addEventListener('pointerup',()=>held=null,true);
+  addEventListener('click',e=>{if('edge'in root.dataset&&edge(e)){e.preventDefault();e.stopPropagation()}},true);
+  addEventListener('dblclick',e=>{if(onStrip(e)&&!edge(e))windowCommand('maximize')});
+  document.documentElement.addEventListener('pointerleave',()=>delete root.dataset.edge);
+}
 
 // ---------- filtre ----------
 let litCache=null;
@@ -327,7 +352,7 @@ function note(){
   swap(el,html);el.hidden=!html;
 }
 function toolbar(){
-  $('#place-name').textContent=base(rootPath||settings.folder||'');$('#place-path').textContent=rootPath||settings.folder||'';
+  $('#place-name').textContent=base(rootPath||settings.folder||'');const here=rootPath||settings.folder;$('#place-path').textContent=here?'\u200e'+here:'';
   if(root.dataset.state!=='ready')return;
   $('#headline').textContent=`${pl(files.length,'fichier')}, ${sz(sum(files))}`;
   findings();note();
@@ -808,7 +833,8 @@ let started=false;
 async function boot(){
   if(started||!api()||!api().initial)return;started=true;
   settings=await api().initial();prefs=settings.prefs;system=settings.system;model=settings.model||'';
-  if(!settings.titlebar)delete root.dataset.titlebar;
+  if(settings.titlebar)root.dataset.titlebar=settings.titlebar;else delete root.dataset.titlebar;
+  if(settings.titlebar==='qt')grips();
   applyTheme();toEmpty();
   if(settings.autoscan)startScan();
   if(settings.source==='llm'){const r=await api().models();models=r.models;memory=r.memory||0;

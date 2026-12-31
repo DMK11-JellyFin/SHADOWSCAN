@@ -2,7 +2,7 @@
 
 La fenêtre garde son vrai cadre : déplacement, ancrage, redimensionnement, animations et Alt+Tab
 restent ceux de Windows. Seule la bande de titre disparaît, sa place revient à la page.
-Ailleurs que sous Windows, la barre du système reste en place.
+Sous Linux, c'est src/titlebar_qt.py.
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import logging
 import sys
 
 SUPPORTED = sys.platform == "win32"
+KIND = "win32"
 _log = logging.getLogger(__name__)
 _kept = []  # la fonction de rappel doit vivre autant que la fenêtre
 

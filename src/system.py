@@ -4,11 +4,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from src.i18n import LANGUAGES, mark
+from src.i18n import LANGUAGES, mark, tr
 
 CAT_LABELS = {"Documents": mark("Documents"), "Images": mark("Images"), "Videos": mark("Vidéos"),
               "Audio": mark("Audio"), "Archives": mark("Archives"), "Executables": mark("Programmes"),
@@ -180,13 +181,19 @@ def default_folder() -> str:
 
 def data_dir() -> Path:
     """Rapports et journaux d'annulation : toujours au même endroit, d'où que l'on lance SHADOWSCAN."""
-    return Path.home() / "Documents" / "SHADOWSCAN"
+    documents = Path.home() / "Documents"
+    if not _IS_WINDOWS:  # « Dokumente », « Documentos »… : ne pas créer un second dossier à côté
+        documents = Path(_xdg_dirs().get("XDG_DOCUMENTS_DIR") or documents)
+        if not documents.is_dir() or documents == Path.home():
+            documents = Path.home() / "Documents"
+    return documents / "SHADOWSCAN"
 
 
 def journal_dirs(output) -> list[Path]:
     """Où chercher les journaux : dossier de rapports actuel, emplacement standard, et l'ancien ./reports."""
     out = []
-    for base in (Path(output).expanduser(), data_dir() / "reports", Path("reports")):
+    usual = Path.home() / "Documents" / "SHADOWSCAN" / "reports"
+    for base in (Path(output).expanduser(), data_dir() / "reports", usual, Path("reports")):
         folder = base.resolve() / "journals"
         if folder.is_dir() and folder not in out:
             out.append(folder)
@@ -252,6 +259,39 @@ def save_settings(**values) -> None:
     _save({"settings": {**load_settings(), **{k: v for k, v in values.items() if k in _SETTINGS}}})
 
 
+# ---------- Linux : ce que pip n'installe pas ----------
+_LINUX_LIBRARIES = ("libnss3.so", "libasound.so.2", "libxkbfile.so.1")
+_X11_LIBRARIES = ("libxcb-cursor.so.0", "libxcb-icccm.so.4", "libxcb-keysyms.so.1", "libxkbcommon-x11.so.0")
+_LINUX_INSTALL = {
+    "apt": "sudo apt install python3-venv python3-tk alsa-utils libnss3 libxcb-cursor0 libxcb-icccm4 "
+           "libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 libxkbfile1",
+    "dnf": "sudo dnf install python3-tkinter alsa-lib nss xcb-util-cursor xcb-util-wm xcb-util-keysyms "
+           "libxkbcommon-x11 libxkbfile",
+    "pacman": "sudo pacman -S --needed tk alsa-lib nss xcb-util-cursor xcb-util-wm xcb-util-keysyms "
+              "libxkbcommon-x11 libxkbfile",
+}
+
+
+def missing_libraries() -> list[str]:
+    """Bibliothèques absentes. Sans elles, Qt s'arrête net, sans rien que Python puisse intercepter."""
+    import ctypes
+
+    def absent(name):
+        try:
+            ctypes.CDLL(name)
+        except OSError:
+            return True
+        return False
+
+    wanted = _LINUX_LIBRARIES if os.environ.get("WAYLAND_DISPLAY") else _LINUX_LIBRARIES + _X11_LIBRARIES
+    return [name for name in wanted if absent(name)]
+
+
+def linux_install_command() -> str:
+    """Commande qui installe ces bibliothèques sur ce système, ou une chaîne vide s'il nous est inconnu."""
+    return next((command for tool, command in _LINUX_INSTALL.items() if shutil.which(tool)), "")
+
+
 # ---------- Explorateur ----------
 def open_in_system(path: Path) -> None:
     if _IS_WINDOWS:
@@ -259,7 +299,21 @@ def open_in_system(path: Path) -> None:
     elif sys.platform == "darwin":
         subprocess.Popen(["open", str(path)])
     else:
+        if not shutil.which("xdg-open"):
+            raise OSError(tr("commande « xdg-open » absente (paquet xdg-utils)"))
         subprocess.Popen(["xdg-open", str(path)])
+
+
+def _show_in_file_manager(path: Path) -> bool:
+    """Linux : Fichiers, Dolphin, Nemo… savent sélectionner un fichier quand on le leur demande par D-Bus."""
+    try:
+        done = subprocess.run(["gdbus", "call", "--session", "--timeout", "4", "--dest", "org.freedesktop.FileManager1",
+                               "--object-path", "/org/freedesktop/FileManager1",
+                               "--method", "org.freedesktop.FileManager1.ShowItems", f"['{path.as_uri()}']", ""],
+                              capture_output=True, timeout=6)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0
 
 
 def reveal(path: Path) -> None:
@@ -271,5 +325,5 @@ def reveal(path: Path) -> None:
         subprocess.Popen(f'explorer /select,"{path}"')
     elif sys.platform == "darwin" and path.exists():
         subprocess.Popen(["open", "-R", str(path)])
-    else:
+    elif not (path.is_file() and _show_in_file_manager(path)):
         open_in_system(path if path.is_dir() else path.parent)

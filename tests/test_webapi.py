@@ -273,6 +273,50 @@ class RegistreApiTest(unittest.TestCase):
         self.assertIn("error", self.api.scan(str(self.root)))
 
 
+class LinuxLaunchTest(unittest.TestCase):
+    """Sans ses bibliothèques, Qt interrompt le programme : il faut les vérifier avant et dire quoi installer."""
+
+    def problem(self, display="", missing=(), tool="apt"):
+        with mock.patch.dict(os.environ, {"DISPLAY": display, "WAYLAND_DISPLAY": ""}), \
+                mock.patch.object(system, "missing_libraries", return_value=list(missing)), \
+                mock.patch.object(system.shutil, "which", lambda name: name if name == tool else None):
+            return webapi._linux_problem()
+
+    def test_says_what_to_install(self):
+        self.assertEqual(self.problem(":0"), "")
+        self.assertIn("Aucun écran", self.problem())
+        self.assertIn("sudo apt install", self.problem(":0", ["libnss3.so"]))
+        self.assertIn("sudo dnf install", self.problem(":0", ["libnss3.so"], "dnf"))
+        self.assertEqual(self.problem(":0", ["libnss3.so"], "inconnu").count("\n"), 0)
+
+    def test_x11_libraries_are_not_required_on_wayland(self):
+        with mock.patch("ctypes.CDLL", side_effect=OSError), mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": "w"}):
+            self.assertNotIn("libxcb-cursor.so.0", system.missing_libraries())
+
+    def test_reports_go_to_the_real_documents_folder(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(system, "_IS_WINDOWS", False), \
+                mock.patch.object(system.Path, "home", return_value=Path(tmp)), \
+                mock.patch.object(system, "_xdg_dirs", return_value={"XDG_DOCUMENTS_DIR": f"{tmp}/Dokumente"}):
+            self.assertEqual(system.data_dir(), Path(tmp) / "Documents" / "SHADOWSCAN")  # réglé, mais absent
+            (Path(tmp) / "Dokumente").mkdir()
+            self.assertEqual(system.data_dir(), Path(tmp) / "Dokumente" / "SHADOWSCAN")
+
+    def test_reveal_falls_back_to_the_folder(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(system, "_IS_WINDOWS", False), \
+                mock.patch.object(system.sys, "platform", "linux"), \
+                mock.patch.object(system, "open_in_system") as opened, \
+                mock.patch.object(system.subprocess, "run") as run:
+            file = Path(tmp) / "l'été.txt"
+            file.write_text("x")
+            run.return_value.returncode = 0
+            system.reveal(file)
+            opened.assert_not_called()
+            self.assertIn("%27", next(a for a in run.call_args.args[0] if a.startswith("['file:")))
+            run.return_value.returncode = 1
+            system.reveal(file)
+            opened.assert_called_once_with(file.parent)
+
+
 class PageTest(unittest.TestCase):
     def setUp(self):
         self.page = webapi.load_page()

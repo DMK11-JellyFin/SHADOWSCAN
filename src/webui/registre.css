@@ -77,13 +77,21 @@ input::placeholder{color:var(--soft);opacity:1}
 .seg button[aria-pressed=true]{background:var(--on);color:var(--on-on);font-weight:650}
 
 /* --- barre de titre --- */
-/* Sous Windows, la page la dessine elle-même : cette bande déplace la fenêtre, src/titlebar.py garde le vrai cadre. */
+/* La page la dessine elle-même : cette bande déplace la fenêtre (src/titlebar.py, src/titlebar_qt.py). */
 .drag{position:fixed;inset:0 0 auto;height:46px;pointer-events:none}
 [data-titlebar] .drag{app-region:drag}
 [data-titlebar] :is(.top button,#face){app-region:no-drag}
 .top{position:fixed;z-index:3;top:0;right:0;width:var(--panel);height:46px;display:flex;padding:0 14px 0 11px}
 .top .btn{padding-block:0}
 [data-titlebar] .top{padding-right:0}
+/* Linux : sans cadre ni ombre du système, un filet détache la fenêtre de ce qu'il y a derrière. */
+[data-titlebar=qt] .drag{z-index:3;pointer-events:auto}
+[data-titlebar=qt]:not([data-full]) body::after{content:"";position:fixed;inset:0;z-index:9;border:1px solid var(--edge);pointer-events:none}
+[data-titlebar=qt][data-asleep] body::after{border-color:var(--line)}
+:is([data-edge=n],[data-edge=s]) *{cursor:ns-resize!important}
+:is([data-edge=w],[data-edge=e]) *{cursor:ew-resize!important}
+:is([data-edge=nw],[data-edge=se]) *{cursor:nwse-resize!important}
+:is([data-edge=ne],[data-edge=sw]) *{cursor:nesw-resize!important}
 #theme{margin-left:auto}
 .win{display:none}
 [data-titlebar] .win{display:flex}

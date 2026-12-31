@@ -39,6 +39,7 @@ TEXTS = {
     "Où ranger les fichiers": "Where to put the files",
     "Ranger dans ce dossier": "Tidy inside this folder",
     "Ranger dans vos dossiers Windows": "Tidy into your Windows folders",
+    "Ranger dans vos dossiers personnels": "Tidy into your personal folders",
     "Relancer l'analyse": "Scan again",
     "Relancer l'analyse (F5)": "Scan again (F5)",
     "Réglages": "Settings",
@@ -416,6 +417,14 @@ TEXTS = {
     "« {folder} » mène hors du dossier choisi : ses fichiers restent en place.":
         "“{folder}” leads outside the chosen folder: its files stay in place.",
     "pywebview n'est pas installé. Installez-le avec :": "pywebview isn't installed. Install it with:",
+    "Aucun écran ici. Sans --web, SHADOWSCAN écrit seulement les rapports.":
+        "No display here. Without --web, SHADOWSCAN only writes the reports.",
+    "Il manque des bibliothèques du système : {names}": "Some system libraries are missing: {names}",
+    "Il manque le module Python « {name} ». Pour l'installer :":
+        "The Python module \"{name}\" is missing. To install it:",
+    "Installez-les avec :": "Install them with:",
+    "commande « xdg-open » absente (paquet xdg-utils)": "the xdg-open command is missing (package xdg-utils)",
+    "La fenêtre n'a pas pu s'ouvrir : {reason}": "The window couldn't open: {reason}",
     "L'ancienne interface reste disponible avec --gui.": "The classic interface is still available with --gui.",
     # ---------- ligne de commande ----------
     "Inventaire et rangement de fichiers, en local. Sans option d'interface : "

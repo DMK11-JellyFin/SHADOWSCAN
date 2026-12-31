@@ -44,7 +44,14 @@ def main(argv=None) -> int:
 
     folder = args.folder or default_folder()
     if args.gui:
-        from src.gui import launch_gui
+        try:
+            from src.gui import launch_gui
+        except ImportError as exc:
+            from src.system import linux_install_command
+            print(tr("Il manque le module Python « {name} ». Pour l'installer :", name=exc.name))
+            print("    " + (linux_install_command() if exc.name in ("tkinter", "_tkinter") else
+                            f"{sys.executable} -m pip install customtkinter"))
+            return 1
         launch_gui(folder, args.output or str(data_dir() / "reports"), calculate_hash=not args.no_hash,
                    autoscan=args.scan)
         return 0

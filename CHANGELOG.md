@@ -11,8 +11,8 @@
   d'animations ». Sans carte graphique, la liste prend sa place.
 - Le détail d'un fichier s'affiche dans l'étiquette en haut à gauche, jamais par-dessus la liste. Pour changer sa
   destination, on clique un dossier au sol ou on écrit son nom.
-- Sous Windows, la barre de titre est dessinée par l'application : le nom est l'onglet du dossier, et il réagit à ce qui
-  se passe. Déplacement, ancrage, redimensionnement et menu système restent ceux de Windows.
+- La barre de titre est dessinée par l'application, sous Windows comme sous Linux : le nom est l'onglet du dossier, et il
+  réagit à ce qui se passe. Déplacement, ancrage et redimensionnement restent ceux du système.
 - Le thème sombre éteint la pièce : le sol est presque noir et la souris porte la seule lumière. Chaque couleur y a un
   sens, orange pour ce qui va bouger, turquoise pour les copies, rose pour les pièges.
 - Français et anglais : l'application suit la langue de l'ordinateur, et un bouton en change sans refaire l'analyse. Les
@@ -36,6 +36,13 @@
 - Les modèles « cloud » d'Ollama sont refusés : ils répondent sur `localhost` mais envoient les noms sur Internet.
 - Avertissement si le modèle demande plus de mémoire qu'il n'en reste ; mémoire libérée une minute après usage.
 - `localhost` ne coûte plus deux secondes d'attente par requête sous Windows.
+
+### Linux
+- S'il manque une bibliothèque du système, SHADOWSCAN la nomme et donne la commande qui l'installe, au lieu de s'arrêter
+  sur une erreur de Python. Les README donnent l'installation pour Ubuntu, Debian et Fedora.
+- « Afficher dans le dossier » sélectionne le fichier dans Fichiers, Dolphin, Nemo…
+- Les rapports vont dans le vrai dossier de documents, même s'il s'appelle « Dokumente » ou « Documentos ».
+- Un chemin comme `/home/moi/Images` perdait sa première barre à l'affichage.
 
 ### Corrigé
 - Une coupure entre un déplacement et l'écriture du journal faisait perdre l'annulation : l'intention est maintenant

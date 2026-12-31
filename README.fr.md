@@ -22,27 +22,43 @@ Chaque fichier est un objet posé au sol, et votre souris tient la lumière. [Vo
 
 Python 3.10 ou plus récent, sous Windows ou Linux.
 
+**Sous Windows :**
+
     pip install -r requirements-gui.txt
     python main.py --web
+
+**Sous Ubuntu ou Debian :**
+
+    sudo apt install python3-venv python3-tk alsa-utils libnss3 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 \
+        libxcb-shape0 libxkbcommon-x11-0 libxkbfile1
+    python3 -m venv .venv
+    .venv/bin/pip install -r requirements-gui.txt
+    .venv/bin/python main.py --web
+
+**Sous Fedora**, seule la première ligne change :
+
+    sudo dnf install python3-tkinter alsa-lib nss xcb-util-cursor xcb-util-wm xcb-util-keysyms libxkbcommon-x11 libxkbfile
+
+S'il manque encore une bibliothèque, SHADOWSCAN la nomme et donne la commande qui l'installe. Dans les commandes ci-dessous, écrivez `.venv/bin/python` au lieu de `python`.
 
 | Besoin | Commande |
 |---|---|
 | Ouvrir l'interface | `python main.py --web` |
-| Ouvrir et analyser aussitôt | `python main.py --web --scan --folder "%USERPROFILE%\Downloads"` |
-| Sans console | `pythonw shadowscan_app.py` |
+| Ouvrir et analyser aussitôt | `python main.py --web --scan --folder <dossier>` |
+| Sans console (Windows) | `pythonw shadowscan_app.py` |
 | Rapports seuls, sans interface | `python main.py --folder <dossier> --output <dossier des rapports>` |
 | Ne pas chercher les doublons | ajouter `--no-hash` |
 | Choisir la langue de cette ouverture | ajouter `--lang en` ou `--lang fr` |
 | Ancienne interface | `python main.py --gui` |
 
-Pour obtenir un logiciel autonome, double-cliquez sur `build_exe.bat`. Le résultat est `dist\SHADOWSCAN.exe`. Il n'est pas signé : Windows SmartScreen ou un antivirus peut le signaler.
+Pour obtenir un logiciel autonome sous Windows, double-cliquez sur `build_exe.bat`. Le résultat est `dist\SHADOWSCAN.exe`. Il n'est pas signé : Windows SmartScreen ou un antivirus peut le signaler.
 
 ## Où vont les fichiers
 
 Le menu en bas de la fenêtre offre deux façons de ranger :
 
 - **Ranger dans ce dossier** crée des sous-dossiers sur place (Images, Vidéos, Factures…).
-- **Ranger dans vos dossiers Windows** envoie les photos dans votre dossier Images, les vidéos dans Vidéos, la musique dans Musique, et les documents, par sujet, dans Documents. La confirmation montre le vrai chemin de chaque dossier et signale ceux que OneDrive envoie en ligne.
+- **Ranger dans vos dossiers Windows** (« vos dossiers personnels » sous Linux) envoie les photos dans votre dossier Images, les vidéos dans Vidéos, la musique dans Musique, et les documents, par sujet, dans Documents. La confirmation montre le vrai chemin de chaque dossier et signale ceux que OneDrive envoie en ligne.
 
 Les dossiers qui existent déjà sont réutilisés : si vous avez un dossier « École », les cours y vont.
 
@@ -73,7 +89,7 @@ Le modèle ne reçoit que des noms de fichiers et de dossiers, jamais leur conte
 - **Tout s'annule**, même après avoir fermé l'application, depuis **Historique**. Chaque déplacement est noté sur le disque avant d'avoir lieu : une coupure de courant en plein rangement reste annulable.
 - **Les noms trompeurs ne sont jamais déplacés d'office.** `facture.pdf.exe`, une extension repoussée par des espaces ou un caractère qui inverse le nom sont signalés.
 - **Les projets restent entiers.** Un dossier qui contient `.git`, `package.json`, `.sln`… n'est pas touché.
-- **Les dossiers système sont refusés** : Windows, Program Files, AppData, racine d'un disque.
+- **Les dossiers système sont refusés** : Windows, Program Files, AppData, `/usr`, `/etc`, racine d'un disque.
 - **Les fichiers OneDrive « en ligne seulement » ne sont pas téléchargés** pour chercher des doublons.
 
 Par défaut, seuls les fichiers placés directement dans le dossier sont rangés. Les sous-dossiers s'activent dans **Réglages**.
@@ -118,7 +134,7 @@ Sans carte graphique utilisable, la liste prend la place et tout fonctionne. Si 
     src/lang_en.py       textes, mots et consignes en anglais
     src/system.py        dossiers personnels, thème, mémoire, réglages
     src/webapi.py        pont entre Python et la page
-    src/titlebar.py      barre de titre sous Windows
+    src/titlebar*.py     barre de titre : Windows, puis Linux (Qt)
     src/webui/           page : HTML, CSS, JavaScript, polices
     src/webui/scene.js   la scène en trois dimensions (WebGL 2)
     src/gui.py           ancienne interface (CustomTkinter)

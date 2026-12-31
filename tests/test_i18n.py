@@ -2,6 +2,7 @@
 import ast
 import json
 import re
+import sys
 import tempfile
 import unittest
 from html.parser import HTMLParser
@@ -172,6 +173,12 @@ class LanguageTest(unittest.TestCase):
                          ["fr", "en", "en", "en", "en"])
         self.assertEqual(i18n.set_language("fr"), "fr")
         self.assertEqual(i18n.set_language("klingon"), i18n.system_language())
+
+    def test_windows_words_stay_on_windows(self):
+        words = " ".join(i18n.catalog("en").values())
+        windows = sys.platform.startswith("win")
+        self.assertEqual(("Recycle Bin" in words, "Move to Trash" in words), (windows, not windows))
+        self.assertEqual("Ranger dans vos dossiers Windows" in webapi.load_page().split("<script")[0], windows)
 
     def test_the_page_opens_in_the_right_language(self):
         i18n.set_language("en")

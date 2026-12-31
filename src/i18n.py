@@ -13,6 +13,10 @@ from src import lang_en
 
 LANGUAGES = {"fr": ("Français", None), "en": ("English", lang_en)}
 _current = "fr"
+# « Recycle Bin » est le nom de Windows : partout ailleurs, l'anglais dit « Trash ».
+_TEXTS = {code: {text: words if sys.platform.startswith("win") else words.replace("Recycle Bin", "Trash")
+                 for text, words in module.TEXTS.items()} if module else {}
+          for code, (_, module) in LANGUAGES.items()}
 
 
 def system_language() -> str:
@@ -43,8 +47,7 @@ def language() -> str:
 
 
 def catalog(code: str | None = None) -> dict[str, str]:
-    module = LANGUAGES[code or _current][1]
-    return module.TEXTS if module else {}
+    return _TEXTS[code or _current]
 
 
 def local(name: str, french):

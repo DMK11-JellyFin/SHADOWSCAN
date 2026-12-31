@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import base64
+import importlib.util
 import json
 import os
 import re
@@ -13,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from src import __version__, i18n, organizer, titlebar, trash
+from src import __version__, i18n, organizer, system, titlebar, titlebar_qt, trash
 from src.analyzer import DECEPTIVE_REASONS, analyze_files, deceptive_kind
 from src.i18n import describe, mark, tr
 from src.reporter import write_reports
@@ -71,7 +72,8 @@ class RegistreApi:
         self._use_libraries = bool(libraries)
         self._libraries: dict[str, Path] = {}  # dossiers personnels utilisables depuis le dossier analysé
         self._window = None
-        self._hwnd = 0  # fenêtre dont la page dessine la barre de titre
+        self._bar = titlebar  # module qui commande la fenêtre quand la page dessine la barre de titre
+        self._handle = None  # ce qu'il lui faut pour la retrouver ; vide, la barre du système est restée
         self._root: Path | None = None
         self._dirs: dict[str, str] = {}  # dossier absolu -> chemin affiché, relatif au dossier analysé
         self._records: list[dict] = []
@@ -118,15 +120,19 @@ class RegistreApi:
     def initial(self):
         return {"folder": self._folder, "output": self._output, "hash": self._calculate_hash,
                 "url": self._url, "recursive": self._recursive, "model": self._model, "source": self._source,
-                "useLibraries": self._use_libraries, "titlebar": bool(self._hwnd),
+                "useLibraries": self._use_libraries, "titlebar": self._bar.KIND if self._handle else "",
                 "autoscan": self._autoscan, "version": __version__, "places": known_folders(),
                 "prefs": load_prefs(), "system": detect_system(), "lang": i18n.language()}
 
     def window_command(self, name):
-        """Boutons de la barre de titre dessinée par la page."""
-        if self._hwnd and name in titlebar.COMMANDS:
+        """Barre de titre dessinée par la page : ses boutons et, sous Linux, ce que l'on saisit."""
+        if not self._handle or name not in self._bar.COMMANDS:
+            return
+        if name.startswith(("move", "resize")):
+            self._bar.command(self._handle, name)  # la souris est déjà en route
+        else:
             # Un instant plus tard : la page doit recevoir la réponse avant que la fenêtre ne se ferme.
-            threading.Timer(0.03, titlebar.command, (self._hwnd, name)).start()
+            threading.Timer(0.03, self._bar.command, (self._handle, name)).start()
 
     def set_prefs(self, theme=None, system_accent=None, language=None):
         prefs = load_prefs()
@@ -176,6 +182,9 @@ class RegistreApi:
         start = Path(start)
         while not start.is_dir() and start.parent != start:
             start = start.parent
+        words = getattr(self._window, "localization", None)
+        if isinstance(words, dict):  # titre de cette fenêtre sous Linux ; Windows écrit le sien
+            words["linux.openFolder"] = tr("Choisir un dossier")
         result = self._window.create_file_dialog(kind, directory=str(start))
         return result[0] if result else None
 
@@ -529,6 +538,8 @@ def load_page(own_titlebar=False) -> str:
 
     css = re.sub(r"url\((fonts/[\w.-]+)\)", font, read("registre.css"))
     page = read("registre.html").replace('lang="fr"', f'lang="{i18n.language()}"', 1)
+    if not sys.platform.startswith("win"):
+        page = page.replace("Ranger dans vos dossiers Windows", mark("Ranger dans vos dossiers personnels"))
     code = (read("registre.js")
             .replace("/*LANGUAGES*/{}", script({k: name for k, (name, _) in i18n.LANGUAGES.items()}))
             .replace("/*CATALOGS*/{}", script({k: i18n.catalog(k) for k in i18n.LANGUAGES})))
@@ -544,13 +555,20 @@ def launch_web(folder=None, output=None, calculate_hash=None, autoscan=False):
 
     Les arguments absents reprennent les réglages de la dernière fois.
     """
+    linux = sys.platform.startswith("linux")
     try:
         import webview
+        from webview.errors import WebViewException
     except ImportError:
-        extra = "[qt]" if sys.platform.startswith("linux") else ""
-        print(tr("pywebview n'est pas installé. Installez-le avec :"), f'    pip install "pywebview{extra}"',
+        print(tr("pywebview n'est pas installé. Installez-le avec :"),
+              f'    {sys.executable} -m pip install "pywebview{"[qt]" if linux else ""}"',
               tr("L'ancienne interface reste disponible avec --gui."), sep="\n")
         return 1
+    if linux:
+        problem = _linux_problem()
+        if problem:
+            print(problem)
+            return 1
     saved = load_settings()
     folder = folder or saved.get("folder")
     if not folder or not Path(folder).expanduser().is_dir():
@@ -564,14 +582,38 @@ def launch_web(folder=None, output=None, calculate_hash=None, autoscan=False):
                       libraries=saved.get("libraries", False))
     prefs = load_prefs()
     theme = prefs["theme"] if prefs["theme"] != "auto" else detect_system()["theme"]
-    window = webview.create_window("SHADOWSCAN", html=load_page(titlebar.SUPPORTED), js_api=api, width=1280, height=820,
-                                   min_size=(900, 600), background_color="#efedf2" if theme == "light" else "#120b1c")
+    # Sous Linux, pywebview essaierait GTK d'abord ; c'est Qt que requirements-gui.txt installe et que nous testons.
+    qt = linux and any(importlib.util.find_spec(name) for name in ("PyQt6", "PySide6"))
+    own_bar = qt or titlebar.SUPPORTED
+    window = webview.create_window("SHADOWSCAN", html=load_page(own_bar), js_api=api, width=1280, height=820,
+                                   min_size=(900, 600), background_color="#efedf2" if theme == "light" else "#120b1c",
+                                   frameless=qt, easy_drag=False)
     api._window = window
-    if titlebar.SUPPORTED:
+    if own_bar:
+        api._bar = titlebar_qt if qt else titlebar
+
         def before_show():
-            api._hwnd = titlebar.install(window)
+            api._handle = api._bar.install(window)
 
         window.events.before_show += before_show
     icon = WEBUI.parent.parent / "assets" / "shadowscan.ico"
-    webview.start(icon=str(icon) if icon.is_file() else None)
+    try:
+        webview.start(gui="qt" if qt else None, icon=str(icon) if icon.is_file() else None)
+    except WebViewException as exc:
+        if not linux:  # shadowscan_app.py consigne l'erreur, puis ouvre l'ancienne interface
+            raise
+        print(tr("La fenêtre n'a pas pu s'ouvrir : {reason}", reason=exc), system.linux_install_command(), sep="\n")
+        return 1
     return 0
+
+
+def _linux_problem() -> str:
+    """Ce qui empêcherait la fenêtre de s'ouvrir, avec le remède. Vide si tout va bien."""
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return tr("Aucun écran ici. Sans --web, SHADOWSCAN écrit seulement les rapports.")
+    missing = system.missing_libraries()
+    if not missing:
+        return ""
+    command = system.linux_install_command()
+    lines = [tr("Il manque des bibliothèques du système : {names}", names=", ".join(missing))]
+    return "\n".join([*lines, tr("Installez-les avec :"), f"    {command}"] if command else lines)

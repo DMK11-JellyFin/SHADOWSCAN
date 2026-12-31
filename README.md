@@ -22,27 +22,43 @@ Every file is an object standing on the floor, and your mouse holds the light. [
 
 Python 3.10 or later, on Windows or Linux.
 
+**On Windows:**
+
     pip install -r requirements-gui.txt
     python main.py --web
+
+**On Ubuntu or Debian:**
+
+    sudo apt install python3-venv python3-tk alsa-utils libnss3 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 \
+        libxcb-shape0 libxkbcommon-x11-0 libxkbfile1
+    python3 -m venv .venv
+    .venv/bin/pip install -r requirements-gui.txt
+    .venv/bin/python main.py --web
+
+**On Fedora**, only the first line changes:
+
+    sudo dnf install python3-tkinter alsa-lib nss xcb-util-cursor xcb-util-wm xcb-util-keysyms libxkbcommon-x11 libxkbfile
+
+If a library is still missing, SHADOWSCAN names it and shows the command that installs it. In the commands below, write `.venv/bin/python` instead of `python`.
 
 | To do this | Use this command |
 |---|---|
 | Open the interface | `python main.py --web` |
-| Open it and scan right away | `python main.py --web --scan --folder "%USERPROFILE%\Downloads"` |
-| Run without a console | `pythonw shadowscan_app.py` |
+| Open it and scan right away | `python main.py --web --scan --folder <folder>` |
+| Run without a console (Windows) | `pythonw shadowscan_app.py` |
 | Write the reports only, no interface | `python main.py --folder <folder> --output <reports folder>` |
 | Skip the search for duplicates | add `--no-hash` |
 | Choose the language for this run | add `--lang en` or `--lang fr` |
 | Open the old interface | `python main.py --gui` |
 
-To get a standalone program, double-click `build_exe.bat`. The result is `dist\SHADOWSCAN.exe`. It isn't signed, so Windows SmartScreen or an antivirus may warn you about it.
+To get a standalone program on Windows, double-click `build_exe.bat`. The result is `dist\SHADOWSCAN.exe`. It isn't signed, so Windows SmartScreen or an antivirus may warn you about it.
 
 ## Where files go
 
 The menu at the bottom of the window offers two ways to tidy:
 
 - **Tidy inside this folder** creates subfolders on the spot (Pictures, Videos, Invoices…).
-- **Tidy into your Windows folders** sends photos to your Pictures folder, videos to Videos, music to Music, and documents to Documents, sorted by subject. The confirmation shows the real path of each folder and points out the ones OneDrive uploads.
+- **Tidy into your Windows folders** ("your personal folders" on Linux) sends photos to your Pictures folder, videos to Videos, music to Music, and documents to Documents, sorted by subject. The confirmation shows the real path of each folder and points out the ones OneDrive uploads.
 
 Existing folders are reused: if you already have a "Courses" folder, your coursework goes there.
 
@@ -50,7 +66,7 @@ Existing folders are reused: if you already have a "Courses" folder, your course
 
 Click **Duplicates** to see only those, then **Move to Recycle Bin**. Each copy is shown next to the file that stays, and you untick the ones you want to keep. For a single copy, select it and press `Delete`. If SHADOWSCAN picked the wrong original, choose another one with **Keep as the original**.
 
-Just before that, the two files are compared byte by byte: if either has changed since the scan, the copy stays where it is. You can restore a copy from the Recycle Bin, and the space is freed when you empty it. Where there is no Recycle Bin (USB stick, network drive), SHADOWSCAN refuses rather than erase.
+Just before that, the two files are compared byte by byte: if either has changed since the scan, the copy stays where it is. You can restore a copy from the Recycle Bin (called Trash on Linux), and the space is freed when you empty it. Where there is no Recycle Bin (USB stick, network drive), SHADOWSCAN refuses rather than erase.
 
 ## Rules or local AI
 
@@ -73,7 +89,7 @@ The model only receives file and folder names, never their content. An Ollama ad
 - **Every move can be undone** from **History**, even after closing the app. Each move is written to disk before it happens, so a power cut in the middle can still be undone.
 - **Misleading names are never moved by default.** `invoice.pdf.exe`, an extension pushed out of sight by spaces, or a character that reverses the name are all flagged.
 - **Projects stay whole.** A folder that contains `.git`, `package.json`, `.sln`… is left alone.
-- **System folders are refused**: Windows, Program Files, AppData, the root of a drive.
+- **System folders are refused**: Windows, Program Files, AppData, `/usr`, `/etc`, the root of a drive.
 - **OneDrive "online-only" files are not downloaded** to look for duplicates.
 
 By default, only files placed directly in the folder are tidied. You can include subfolders in **Settings**.
@@ -118,7 +134,7 @@ With the mouse, click a file's destination in the list, then a folder on the flo
     src/lang_en.py       English texts, words and AI instructions
     src/system.py        personal folders, theme, memory, settings
     src/webapi.py        bridge between Python and the page
-    src/titlebar.py      title bar on Windows
+    src/titlebar*.py     title bar: Windows, then Linux (Qt)
     src/webui/           the page: HTML, CSS, JavaScript, fonts
     src/webui/scene.js   the three-dimensional scene (WebGL 2)
     src/gui.py           old interface (CustomTkinter)

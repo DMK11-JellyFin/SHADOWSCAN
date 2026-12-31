@@ -8,6 +8,8 @@ from src.system import data_dir, default_folder, load_prefs
 
 
 def _show_error(text: str) -> None:
+    if sys.stderr:  # absent d'un .exe sans console
+        print(text, file=sys.stderr)
     try:
         from tkinter import messagebox
         messagebox.showerror("SHADOWSCAN", text)
