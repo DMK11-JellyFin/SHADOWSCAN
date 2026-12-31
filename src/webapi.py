@@ -1,169 +1,115 @@
-# Python 3.10+ | SHADOWSCAN « le registre » : interface web locale (pywebview).
-# La logique (scanner/analyzer/organizer/reporter) est inchangée ; ce module ne
-# fait que la brancher sur la maquette src/webui/registre.html via le pont JS.
+# Python 3.10+ | SHADOWSCAN - interface principale (page web locale dans une fenêtre pywebview).
+# Ce module branche scanner/analyzer/organizer/reporter sur src/webui via le pont JS.
 # Aucun serveur, aucun port : pywebview parle directement à cette classe.
 from __future__ import annotations
 
+import base64
 import json
 import os
-import subprocess
+import re
+import secrets
 import sys
 import threading
 import time
 from pathlib import Path
 
-from src import organizer
-from src.analyzer import analyze_files, is_suspicious_filename
+from src import __version__, organizer
+from src.analyzer import DECEPTIVE_REASONS, analyze_files, deceptive_kind
 from src.reporter import write_reports
 from src.scanner import scan_directory
+from src.system import (
+    CAT_LABELS,
+    LIBRARIES,
+    available_memory,
+    data_dir,
+    default_folder,
+    detect_system,
+    journal_dirs,
+    known_folders,
+    load_prefs,
+    load_settings,
+    open_in_system,
+    reveal,
+    save_prefs,
+    save_settings,
+)
 
-CAT_LABELS = {"Documents": "Documents", "Images": "Images", "Videos": "Vidéos", "Audio": "Audio",
-              "Archives": "Archives", "Executables": "Exécutables", "Code": "Code",
-              "Spreadsheets": "Tableurs", "Other": "Autres"}
-
-
-def _rgb_to_hex(value: str) -> str | None:
-    try:
-        r, g, b = (int(x) for x in value.split(",")[:3])
-        return f"#{r:02x}{g:02x}{b:02x}"
-    except (ValueError, AttributeError):
-        return None
-
-
-def _luminance(hex_color: str) -> float:
-    r, g, b = (int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def detect_system() -> dict:
-    """Thème et couleurs du système : {theme, accent, desk} (None si inconnu).
-
-    KDE : ~/.config/kdeglobals ; GNOME : gsettings ; Windows : registre.
-    Sert au mode « automatique » et à fondre l'interface dans le décor.
-    """
-    out = {"theme": None, "accent": None, "desk": None}
-    if sys.platform.startswith("win"):
-        try:
-            import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
-                out["theme"] = "light" if winreg.QueryValueEx(key, "AppsUseLightTheme")[0] else "dark"
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\DWM") as key:
-                abgr = winreg.QueryValueEx(key, "AccentColor")[0]
-                out["accent"] = f"#{abgr & 0xFF:02x}{(abgr >> 8) & 0xFF:02x}{(abgr >> 16) & 0xFF:02x}"
-        except OSError:
-            pass
-        return out
-    kde = Path.home() / ".config" / "kdeglobals"
-    if kde.is_file():
-        try:
-            section, values = "", {}
-            for line in kde.read_text(encoding="utf-8", errors="ignore").splitlines():
-                line = line.strip()
-                if line.startswith("["):
-                    section = line.strip("[]")
-                elif "=" in line and section in ("Colors:Window", "Colors:Selection", "General"):
-                    k, v = line.split("=", 1)
-                    values[(section, k.strip())] = v.strip()
-            out["desk"] = _rgb_to_hex(values.get(("Colors:Window", "BackgroundNormal"), ""))
-            out["accent"] = (_rgb_to_hex(values.get(("General", "AccentColor"), ""))
-                             or _rgb_to_hex(values.get(("Colors:Selection", "BackgroundNormal"), "")))
-            if out["desk"]:
-                out["theme"] = "dark" if _luminance(out["desk"]) < 0.35 else "light"
-            elif "dark" in values.get(("General", "ColorScheme"), "").lower():
-                out["theme"] = "dark"
-            return out
-        except OSError:
-            pass
-    try:
-        scheme = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
-                                capture_output=True, text=True, timeout=3).stdout
-        if "dark" in scheme:
-            out["theme"] = "dark"
-        elif "light" in scheme or "default" in scheme:
-            out["theme"] = "light"
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    return out
-
-
-def _prefs_path() -> Path:
-    if sys.platform.startswith("win"):
-        base = Path(os.environ.get("APPDATA", Path.home())) / "SHADOWSCAN"
-    else:
-        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "shadowscan"
-    return base / "registre.json"
-
-
-def load_prefs() -> dict:
-    prefs = {"theme": "auto", "system_accent": True}
-    try:
-        data = json.loads(_prefs_path().read_text(encoding="utf-8"))
-        if data.get("theme") in ("auto", "light", "dark"):
-            prefs["theme"] = data["theme"]
-        if isinstance(data.get("system_accent"), bool):
-            prefs["system_accent"] = data["system_accent"]
-    except (OSError, ValueError):
-        pass
-    return prefs
-
-
-def save_prefs(prefs: dict) -> None:
-    try:
-        path = _prefs_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(prefs, ensure_ascii=False), encoding="utf-8")
-    except OSError:
-        pass
-
-
-def _open_in_system(path: Path) -> None:
-    if sys.platform.startswith("win"):
-        os.startfile(str(path))  # type: ignore[attr-defined]
-    elif sys.platform == "darwin":
-        subprocess.Popen(["open", str(path)])
-    else:
-        subprocess.Popen(["xdg-open", str(path)])
+WEBUI = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)) / "src" / "webui"
+BUSY = {"error": "Une tâche est déjà en cours."}
+NO_SCAN = {"error": "Analysez d'abord un dossier."}
+ROWS_PER_CALL = 4000
 
 
 class RegistreApi:
-    """Pont JS <-> Python. Les méthodes publiques sont appelables depuis la page.
+    """Pont JS <-> Python. Seules les méthodes publiques sont appelables depuis la page.
 
-    Les tâches longues (scan, plan IA, application) tournent en thread et
-    rappellent la page via window.evaluate_js : __scanProgress/__scanDone,
-    __planProgress/__planDone, __applyDone. Sans fenêtre (tests), les
-    rappels sont simplement ignorés et les méthodes *_sync font le travail.
+    Tout l'état est privé (préfixe _) : pywebview expose récursivement les attributs
+    publics, et un simple `root` public offrirait root.unlink() ou root.rename() au JS.
+
+    Les tâches longues tournent en thread et rappellent la page via window.evaluate_js :
+    __scanProgress/__scanDone, __planProgress/__planDone, __applyProgress/__applyDone.
+    Sans fenêtre (tests), les rappels sont ignorés et les méthodes *_sync font le travail.
     """
 
-    def __init__(self, folder, output, calculate_hash=True):
-        self.folder = str(Path(folder).expanduser())
-        self.output = str(Path(output).expanduser())
-        self.calculate_hash = calculate_hash
-        self.url = organizer.DEFAULT_URL
-        self.recursive = False
+    def __init__(self, folder, output, calculate_hash=True, recursive=False, url=None, model="", source="rules",
+                 autoscan=False, libraries=False):
+        self._folder = str(Path(folder).expanduser())
+        self._output = str(Path(output).expanduser())
+        self._calculate_hash = bool(calculate_hash)
+        self._recursive = bool(recursive)
+        self._url = url or organizer.DEFAULT_URL
+        self._model, self._source = model, source
+        self._autoscan = autoscan
+        self._use_libraries = bool(libraries)
+        self._libraries: dict[str, Path] = {}  # dossiers personnels utilisables depuis le dossier analysé
         self._window = None
-        self.root: Path | None = None
-        self.records: list[dict] = []
-        self.errors: list[dict] = []
-        self.analysis: dict | None = None
-        self.journal: list[str] = []
+        self._root: Path | None = None
+        self._dirs: dict[str, str] = {}  # dossier absolu -> chemin affiché, relatif au dossier analysé
+        self._records: list[dict] = []
+        self._errors: list[dict] = []
+        self._analysis: dict | None = None
         self._scan_stop = threading.Event()
         self._plan_stop = threading.Event()
+        self._apply_stop = threading.Event()
+        self._lock = threading.Lock()
         self._busy = False
 
-    # --- rappels vers la page ---
+    # --- tâches ---
+    def _acquire(self) -> bool:
+        with self._lock:
+            if self._busy:
+                return False
+            self._busy = True
+            return True
+
+    def _run(self, done_event: str, work) -> None:
+        """Exécute work() en thread puis émet done_event avec son résultat."""
+        def worker():
+            try:
+                payload = work()
+            except Exception as exc:  # noqa: BLE001 - l'erreur est montrée dans la page
+                payload = {"error": getattr(exc, "strerror", None) or str(exc) or type(exc).__name__}
+            # Libérer avant d'émettre : la page enchaîne aussitôt (scan -> plan),
+            # sinon elle reçoit « une tâche est déjà en cours ».
+            self._busy = False
+            self._emit(done_event, payload)
+        threading.Thread(target=worker, daemon=True).start()
+
     def _emit(self, fn: str, payload) -> None:
         if self._window is None:
             return
         try:
-            self._window.evaluate_js(f"window.{fn}({json.dumps(payload, ensure_ascii=False)})")
+            # ensure_ascii : un nom Linux mal encodé (surrogate isolé) ne doit pas bloquer la page.
+            self._window.evaluate_js(f"window.{fn}({json.dumps(payload)})")
         except Exception:  # noqa: BLE001 - fenêtre fermée pendant une tâche
             pass
 
-    # --- état initial ---
+    # --- état initial et réglages ---
     def initial(self):
-        return {"folder": self.folder, "output": self.output, "hash": self.calculate_hash,
-                "url": self.url, "recursive": self.recursive,
+        return {"folder": self._folder, "output": self._output, "hash": self._calculate_hash,
+                "url": self._url, "recursive": self._recursive, "model": self._model, "source": self._source,
+                "useLibraries": self._use_libraries,
+                "autoscan": self._autoscan, "version": __version__, "places": known_folders(),
                 "prefs": load_prefs(), "system": detect_system()}
 
     def set_prefs(self, theme=None, system_accent=None):
@@ -175,67 +121,88 @@ class RegistreApi:
         save_prefs(prefs)
         return prefs
 
-    def set_settings(self, url=None, output=None, calculate_hash=None, recursive=None):
-        if url:
-            self.url = url.strip() or organizer.DEFAULT_URL
-        if output:
-            self.output = str(Path(output).expanduser())
+    def set_settings(self, url=None, output=None, calculate_hash=None, recursive=None, model=None, source=None,
+                     libraries=None):
+        if url is not None:
+            url = url.strip() or organizer.DEFAULT_URL
+            if not organizer.is_local_url(url):
+                return {"error": "L'adresse d'Ollama doit rester sur cette machine (localhost ou 127.0.0.1) : "
+                                 "les noms de fichiers ne doivent pas la quitter."}
+            self._url = url
+        if output and output.strip():
+            self._output = str(Path(output.strip()).expanduser())
         if calculate_hash is not None:
-            self.calculate_hash = bool(calculate_hash)
+            self._calculate_hash = bool(calculate_hash)
         if recursive is not None:
-            self.recursive = bool(recursive)
+            self._recursive = bool(recursive)
+        if model is not None:
+            self._model = str(model)
+        if source in ("rules", "llm"):
+            self._source = source
+        if libraries is not None:
+            self._use_libraries = bool(libraries)
+        self._remember()
         return self.initial()
 
-    def choose_folder(self):
+    def _remember(self):
+        save_settings(url=self._url, output=self._output, folder=self._folder, model=self._model,
+                      source=self._source, hash=self._calculate_hash, recursive=self._recursive,
+                      libraries=self._use_libraries)
+
+    def _pick_folder(self, start: str):
         if self._window is None:
             return None
         import webview
-        result = self._window.create_file_dialog(webview.FOLDER_DIALOG, directory=self.folder)
-        if result:
-            self.folder = result[0]
-            return self.folder
-        return None
+        kind = webview.FileDialog.FOLDER if hasattr(webview, "FileDialog") else webview.FOLDER_DIALOG
+        start = Path(start)
+        while not start.is_dir() and start.parent != start:
+            start = start.parent
+        result = self._window.create_file_dialog(kind, directory=str(start))
+        return result[0] if result else None
+
+    def choose_folder(self):
+        return self._pick_folder(self._folder)
 
     def choose_output(self):
-        if self._window is None:
-            return None
-        import webview
-        result = self._window.create_file_dialog(webview.FOLDER_DIALOG, directory=self.output)
-        if result:
-            self.output = result[0]
-            return self.output
-        return None
+        return self._pick_folder(self._output)
 
     # --- scan ---
     def scan(self, folder=None):
-        if self._busy:
-            return {"error": "Une tâche est déjà en cours."}
-        root = Path(folder or self.folder).expanduser()
+        root = Path(folder or self._folder).expanduser()
         if not root.is_dir():
-            return {"error": f"Dossier invalide : {root}"}
-        self.folder = str(root)
-        self._busy = True
+            return {"error": f"Ce dossier n'existe pas ou n'est pas accessible : {root}"}
+        if not self._acquire():
+            return BUSY
+        self._folder = str(root)
+        self._remember()
         self._scan_stop.clear()
-        threading.Thread(target=self._scan_worker, args=(root,), daemon=True).start()
+        self._run("__scanDone", lambda: self._scan_work(root))
         return {"started": True}
 
     def cancel_scan(self):
         self._scan_stop.set()
         return {"ok": True}
 
-    def _scan_worker(self, root: Path):
-        try:
-            payload = self._scan_sync(root, progress=True)
-        except Exception as exc:  # noqa: BLE001
-            payload = {"error": str(exc)}
-        # Libérer avant d'émettre : la page enchaîne aussitôt (scan -> plan),
-        # sinon elle reçoit « une tâche est déjà en cours ».
-        self._busy = False
-        self._emit("__scanDone", payload)
+    def _scan_work(self, root: Path):
+        payload = self._scan_sync(root, progress=True)
+        # Les lignes sont lues ensuite par rows(), par paquets : un dossier de 100 000
+        # fichiers ferait sinon un seul message de 25 Mo qui fige la fenêtre.
+        payload["count"] = len(payload.pop("files"))
+        return payload
 
     def _scan_sync(self, root: Path, progress=False):
-        self.root = root.resolve()
+        self._root, self._dirs = Path(root).resolve(), {}
+        self._libraries = organizer.usable_libraries(
+            self._root, {f["label"]: f["path"] for f in known_folders(LIBRARIES)})
         live = {"count": 0, "size": 0, "errors": 0, "last": 0.0}
+
+        def flush(path, **extra):
+            now = time.monotonic()
+            if now - live["last"] < 0.12:
+                return
+            live["last"] = now
+            self._emit("__scanProgress", {"count": live["count"], "size": live["size"], "errors": live["errors"],
+                                          "path": path, **extra})
 
         def on_progress(rec, path):
             if rec is None:
@@ -243,199 +210,279 @@ class RegistreApi:
             else:
                 live["count"] += 1
                 live["size"] += rec["size_bytes"]
-            now = time.monotonic()
-            if progress and now - live["last"] > 0.12:
-                live["last"] = now
-                self._emit("__scanProgress", {"count": live["count"], "size": live["size"],
-                                              "errors": live["errors"], "path": path})
+            flush(path)
 
-        self.records, self.errors = scan_directory(
-            self.root, calculate_hash=self.calculate_hash,
-            progress=on_progress if progress else None, stop_event=self._scan_stop)
-        self.analysis = analyze_files(self.records)
+        def on_hash(done, total, path):
+            flush(path, hashing=done / total if total else 1)
+
+        self._records, self._errors = scan_directory(
+            self._root, calculate_hash=self._calculate_hash, progress=on_progress if progress else None,
+            stop_event=self._scan_stop, exclude=self._own_folders(),
+            hash_progress=on_hash if progress else None)
+        self._analysis = analyze_files(self._records)
         return self._scan_payload(cancelled=self._scan_stop.is_set())
 
+    def _own_folders(self) -> list[Path]:
+        """Rapports et journaux de SHADOWSCAN : ni inventoriés, ni rangés."""
+        return [Path(self._output), Path(self._output) / "journals", data_dir()]
+
+    def _rel_dir(self, path: str) -> str:
+        folder = os.path.dirname(path)
+        if folder not in self._dirs:
+            self._dirs[folder] = ""
+            for prefix, base in (("", self._root), *((f":{label}", p) for label, p in self._libraries.items())):
+                try:
+                    inner = Path(folder).relative_to(base).as_posix()
+                except ValueError:
+                    continue
+                self._dirs[folder] = "/".join(part for part in (prefix, inner if inner != "." else "") if part)
+                break
+        return self._dirs[folder]
+
     def _scan_payload(self, cancelled=False):
-        root = self.root
-        size_by_path = {r["path"]: r["size_bytes"] for r in self.records}
-        groups = sorted(self.analysis["duplicate_groups"],
-                        key=lambda g: -(sum(size_by_path.get(p, 0) for p in g["paths"])
-                                        - max((size_by_path.get(p, 0) for p in g["paths"]), default=0)))
-        dup_of, hash_of = {}, {}
-        for i, g in enumerate(groups):
+        dup_of, hash_of, keep = {}, {}, set()
+        for i, group in enumerate(self._analysis["duplicate_groups"]):
             letter = chr(65 + i) if i < 26 else f"{chr(65 + i % 26)}{i // 26}"
-            for p in g["paths"]:
-                dup_of[p] = letter
-            hash_of[letter] = g["sha256"][:8] + "…" + g["sha256"][-4:]
+            dup_of.update(dict.fromkeys(group["paths"], letter))
+            hash_of[letter] = group["sha256"][:8] + "…" + group["sha256"][-4:]
+            keep.add(group["original"])
+        locks: dict = {}
+        files = []
+        for i, r in enumerate(self._records):
+            kind = deceptive_kind(r["name"])
+            files.append({
+                "id": i, "path": r["path"], "name": r["name"], "size": r["size_bytes"],
+                "cat": CAT_LABELS.get(r["category"], r["category"]), "dir": self._rel_dir(r["path"]),
+                "date": r["modified_utc"][:10], "dup": dup_of.get(r["path"], ""), "keep": r["path"] in keep,
+                "bad": kind is not None, "why": DECEPTIVE_REASONS.get(kind, ""), "cloud": bool(r.get("cloud")),
+                "lock": organizer.lock_reason(self._root, r["path"], locks) or "",
+            })
+        errors = [{"id": len(files) + i, "path": e["path"], "name": Path(e["path"]).name or e["path"],
+                   "err": e["error"], "dir": self._rel_dir(e["path"])} for i, e in enumerate(self._errors)]
+        self._files = files
+        return {"root": str(self._root), "files": files, "errors": errors, "hashes": hash_of,
+                "total": self._analysis["total_size"], "wasted": self._analysis["wasted_size"],
+                "folders": self._folders(), "libraries": {f":{k}": str(p) for k, p in self._libraries.items()},
+                "refused": organizer.is_protected_root(self._root),
+                "cancelled": cancelled}
 
-        def rel_dir(path: str) -> str:
-            try:
-                rel = Path(path).parent.relative_to(root)
-            except ValueError:
-                return ""
-            return "" if str(rel) == "." else rel.as_posix()
+    def _folders(self) -> list[str]:
+        """Dossiers où ranger : ceux du dossier analysé, puis les dossiers personnels et leurs sous-dossiers."""
+        out = organizer.existing_folders(self._root)
+        for label, path in self._libraries.items():
+            out += [f":{label}", *(f":{label}/{d}" for d in organizer.existing_folders(path, 25) if "/" not in d)]
+        return out
 
-        files = [{
-            "id": i, "path": r["path"], "name": r["name"], "size": r["size_bytes"],
-            "cat": CAT_LABELS.get(r["category"], r["category"]), "dir": rel_dir(r["path"]),
-            "date": r["modified_utc"][:10], "dup": dup_of.get(r["path"], ""),
-            "bad": is_suspicious_filename(r["name"]),
-        } for i, r in enumerate(self.records)]
-        errors = [{
-            "id": len(files) + i, "path": e["path"], "name": Path(e["path"]).name,
-            "err": e["error"], "dir": rel_dir(e["path"]),
-        } for i, e in enumerate(self.errors)]
-        return {"root": str(root), "files": files, "errors": errors, "hashes": hash_of,
-                "total": self.analysis["total_size"], "cancelled": cancelled}
+    def rows(self, start=0, count=ROWS_PER_CALL):
+        """Lignes du dernier scan, par paquets."""
+        start = max(0, int(start))
+        return self._files[start:start + min(int(count), ROWS_PER_CALL)] if self._root else []
 
     # --- plan de rangement ---
     def plan(self, source="rules", model=""):
-        if self._busy:
-            return {"error": "Une tâche est déjà en cours."}
-        if self.root is None:
-            return {"error": "Lance d'abord un scan."}
-        reason = organizer.is_protected_root(self.root)
+        if self._root is None:
+            return NO_SCAN
+        reason = organizer.is_protected_root(self._root)
         if reason:
-            return {"error": f"Rangement refusé : {reason}"}
+            return {"error": reason, "refused": True}
         if source == "llm":
-            if not model or model == "(aucun modèle)":
+            if not model:
                 return {"error": "Aucun modèle Ollama sélectionné."}
-            if not organizer.is_local_url(self.url):
-                return {"error": "L'URL d'Ollama doit rester locale (localhost ou 127.0.0.1). "
+            if not organizer.is_local_url(self._url):
+                return {"error": "L'adresse d'Ollama doit rester locale (localhost ou 127.0.0.1). "
                                  "Les noms de fichiers ne doivent pas quitter la machine."}
-        self._busy = True
+        if not self._acquire():
+            return BUSY
         self._plan_stop.clear()
-        threading.Thread(target=self._plan_worker, args=(source, model), daemon=True).start()
+        self._run("__planDone", lambda: self._plan_work(source, model))
         return {"started": True}
 
     def cancel_plan(self):
         self._plan_stop.set()
         return {"ok": True}
 
-    def _plan_worker(self, source, model):
-        try:
-            payload = self._plan_sync(source, model, progress=True)
-        except Exception as exc:  # noqa: BLE001
-            payload = {"error": str(exc)}
-        # Libérer avant d'émettre : la page enchaîne aussitôt (scan -> plan),
-        # sinon elle reçoit « une tâche est déjà en cours ».
-        self._busy = False
-        self._emit("__planDone", payload)
+    def _plan_work(self, source, model):
+        payload = self._plan_sync(source, model, progress=True)
+        ids = {r["path"]: i for i, r in enumerate(self._records)}
+        payload["plan"] = [[ids[p], m["dest"], 1 if m["src"] == "modèle" else 0, 1 if m["on"] else 0]
+                           for p, m in payload["plan"].items() if p in ids]
+        return payload
 
     def _plan_sync(self, source="rules", model="", progress=False):
-        out = Path(self.output).expanduser()
-        records = organizer.list_files(self.root, self.recursive, exclude=[out])
+        records = organizer.list_files(self._root, self._recursive, exclude=self._own_folders())
 
         def on_progress(done, total):
             if progress:
                 self._emit("__planProgress", {"done": done, "total": total})
 
         moves, warnings = organizer.build_plan(
-            self.root, records, use_ai=(source == "llm"), model=model, base_url=self.url,
-            stop_event=self._plan_stop, progress=on_progress)
+            self._root, records, use_ai=(source == "llm"), model=model, base_url=self._url,
+            stop_event=self._plan_stop, progress=on_progress,
+            libraries=self._libraries if self._use_libraries else None)
         # Un nom trompeur n'est jamais proposé au déplacement d'office :
         # la destination reste vide, à l'utilisateur de la choisir en connaissance de cause.
-        plan = {m["src"]: {"dest": "" if organizer.is_suspect(m["name"]) else m["folder"],
-                           "src": "modèle" if m["source"] == "IA" else "règle"}
-                for m in moves}
-        return {"plan": plan, "warnings": warnings, "total": len(records),
-                "cancelled": self._plan_stop.is_set()}
+        plan = {}
+        for m in moves:
+            suspect = organizer.is_suspect(m["name"])
+            plan[m["src"]] = {"dest": "" if suspect else m["folder"], "on": m["checked"] and not suspect,
+                              "src": "modèle" if m["source"] == "IA" else "règle"}
+        return {"plan": plan, "warnings": warnings, "total": len(records), "cancelled": self._plan_stop.is_set()}
 
     def models(self):
         try:
-            return {"models": organizer.list_models(self.url)}
+            loaded = organizer.loaded_models(self._url)
+            return {"models": [{**m, "loaded": m["name"] in loaded} for m in organizer.installed_models(self._url)],
+                    "memory": available_memory()}
         except Exception as exc:  # noqa: BLE001
-            return {"models": [], "error": str(getattr(exc, "reason", exc))}
+            return {"models": [], "error": getattr(exc, "strerror", None) or str(exc)}
 
     # --- application / annulation ---
     def apply(self, moves):
-        if self._busy:
-            return {"error": "Une tâche est déjà en cours."}
-        if self.root is None:
-            return {"error": "Lance d'abord un scan."}
-        self._busy = True
-        threading.Thread(target=self._apply_worker, args=(moves,), daemon=True).start()
+        """moves : [{"id": n, "dest": "Dossier"}]. Les chemins viennent du scan, jamais de la page."""
+        if self._root is None:
+            return NO_SCAN
+        reason = organizer.is_protected_root(self._root)
+        if reason:
+            return {"error": reason}
+        if not self._acquire():
+            return BUSY
+        self._apply_stop.clear()
+        self._run("__applyDone", lambda: self._apply_sync(moves, progress=True))
         return {"started": True}
 
-    def _apply_worker(self, moves):
-        try:
-            payload = self._apply_sync(moves)
-        except Exception as exc:  # noqa: BLE001
-            payload = {"error": str(exc)}
-        # Libérer avant d'émettre : la page enchaîne aussitôt (scan -> plan),
-        # sinon elle reçoit « une tâche est déjà en cours ».
-        self._busy = False
-        self._emit("__applyDone", payload)
+    def cancel_apply(self):
+        self._apply_stop.set()
+        return {"ok": True}
 
-    def _apply_sync(self, moves):
-        todo = [{"src": m["path"], "folder": m["dest"], "checked": True}
-                for m in moves if m.get("dest")]
-        journal_dir = Path(self.output).expanduser().resolve() / "journals"
-        result = organizer.apply_moves(self.root, todo, journal_dir)
-        self.journal.append(f"Rangement : {result['moved']} fichiers déplacés "
-                            f"(journal {Path(result['journal']).name})")
-        return {"moved": sorted(result["moved_paths"]),
+    def _apply_sync(self, moves, progress=False):
+        by_path = {r["path"]: i for i, r in enumerate(self._records)}
+        todo = []
+        for m in moves:
+            index = m["id"] if "id" in m else by_path.get(m.get("path"), -1)
+            if m.get("dest") and isinstance(index, int) and 0 <= index < len(self._records):
+                todo.append({"src": self._records[index]["path"], "folder": m["dest"], "checked": True})
+        last = [0.0]
+
+        def on_progress(done, total):
+            now = time.monotonic()
+            if progress and (now - last[0] > 0.1 or done == total):
+                last[0] = now
+                self._emit("__applyProgress", {"done": done, "total": total})
+
+        journal_dir = Path(self._output).expanduser().resolve() / "journals"
+        result = organizer.apply_moves(self._root, todo, journal_dir, self._apply_stop, on_progress,
+                                       self._libraries)
+        # L'inventaire suit les fichiers : un rapport exporté ensuite donne leur nouvelle place.
+        changed = []
+        for move in result["moves"]:
+            i, new = by_path[move["from"]], Path(move["to"])
+            self._records[i].update(path=str(new), name=new.name)
+            changed.append({"id": i, "path": str(new), "name": new.name, "dir": self._rel_dir(str(new))})
+        if changed:
+            self._analysis = analyze_files(self._records)
+        return {"moved": sorted(result["moved_paths"]), "changed": changed,
                 "skipped": [{"path": p, "reason": r} for p, r in result["skipped"]],
-                "journal": Path(result["journal"]).name}
+                "journal": Path(result["journal"]).name, "file": result["journal"],
+                "cancelled": self._apply_stop.is_set()}
 
-    def undo(self):
-        journal_dir = Path(self.output).expanduser().resolve() / "journals"
-        path = organizer.latest_journal(journal_dir) if journal_dir.is_dir() else None
+    def undo(self, file=None):
+        """Annule un rangement (le dernier par défaut)."""
+        dirs = journal_dirs(self._output)
+        if file is None:
+            path = organizer.latest_journal(dirs)
+        else:  # la page ne peut désigner qu'un journal que history() lui a montré
+            path = next((p for p in organizer._journal_files(dirs) if str(p) == file or str(p.resolve()) == file), None)
         if path is None:
             return {"error": "Aucun rangement à annuler."}
-        result = organizer.undo_journal(path)
-        self.journal.append(f"Annulation : {result['restored']} fichiers remis en place")
+        if not self._acquire():
+            return BUSY
+        try:
+            result = organizer.undo_journal(path)
+        except (OSError, ValueError) as exc:
+            return {"error": f"Journal illisible : {exc}"}
+        finally:
+            self._busy = False
         return {"restored": result["restored"],
                 "failed": [{"path": p, "reason": r} for p, r in result["failed"]]}
 
-    # --- rapports / journal / divers ---
+    def history(self):
+        return {"entries": organizer.history(journal_dirs(self._output))}
+
+    # --- rapports / divers ---
     def export_reports(self):
-        if not self.analysis:
-            return {"error": "Lance d'abord un scan."}
-        out = Path(self.output).expanduser().resolve()
+        if not self._analysis:
+            return NO_SCAN
+        out = Path(self._output).expanduser().resolve()
         try:
-            write_reports(self.records, self.analysis, self.errors, out)
+            write_reports(self._records, self._analysis, self._errors, out)
         except OSError as exc:
-            return {"error": f"Impossible d'écrire les rapports : {exc}"}
-        self.journal.append(f"Rapport exporté dans {out}")
+            return {"error": f"Impossible d'écrire les rapports : {exc.strerror or exc}"}
         return {"output": str(out)}
 
-    def journal_entries(self):
-        journal_dir = Path(self.output).expanduser().resolve() / "journals"
-        latest = organizer.latest_journal(journal_dir) if journal_dir.is_dir() else None
-        return {"entries": self.journal,
-                "undoable": latest.name if latest else None}
-
     def reveal(self, path):
-        p = Path(path)
-        target = p.parent if p.is_file() else p
-        if target.is_dir():
-            _open_in_system(target)
-            return {"ok": True}
-        return {"error": "Dossier introuvable."}
+        target = Path(path)
+        if not target.exists():
+            target = target.parent
+        if not target.is_dir() and not target.is_file():
+            return {"error": "Ce fichier n'est plus là. Relancez l'analyse."}
+        try:
+            if target.is_dir():
+                open_in_system(target)
+            else:
+                reveal(target)
+        except OSError as exc:
+            return {"error": f"Impossible d'ouvrir le dossier : {exc.strerror or exc}"}
+        return {"ok": True}
 
 
-def launch_web(folder, output, calculate_hash=True, autoscan=False):
-    """Ouvre « le registre » dans une fenêtre pywebview. Renvoie un code de sortie."""
+# ---------- Page et fenêtre ----------
+def load_page() -> str:
+    """Assemble registre.html, son CSS, son JS et ses polices en une seule page autonome.
+
+    Une page d'un bloc évite tout serveur local. Le script porte un jeton à usage unique
+    (CSP) : un nom de fichier piégé qui parviendrait à injecter du HTML n'exécuterait rien.
+    """
+    def read(name):
+        return (WEBUI / name).read_text(encoding="utf-8")
+
+    def font(match):
+        data = base64.b64encode((WEBUI / match.group(1)).read_bytes()).decode("ascii")
+        return f"url(data:font/woff2;base64,{data})"
+
+    css = re.sub(r"url\((fonts/[\w.-]+)\)", font, read("registre.css"))
+    return (read("registre.html").replace("/*CSS*/", css)
+            .replace("/*SCENE*/", read("scene.js")).replace("/*JS*/", read("registre.js"))
+            .replace("{{nonce}}", secrets.token_urlsafe(16)))
+
+
+def launch_web(folder=None, output=None, calculate_hash=None, autoscan=False):
+    """Ouvre SHADOWSCAN dans sa fenêtre. Renvoie un code de sortie.
+
+    Les arguments absents reprennent les réglages de la dernière fois.
+    """
     try:
         import webview
     except ImportError:
         extra = "[qt]" if sys.platform.startswith("linux") else ""
-        print("pywebview n'est pas installé. Installe-le avec :\n"
+        print("pywebview n'est pas installé. Installez-le avec :\n"
               f'    pip install "pywebview{extra}"\n'
-              "L'interface classique reste disponible avec --gui.")
+              "L'ancienne interface reste disponible avec --gui.")
         return 1
-    html = (Path(__file__).resolve().parent / "webui" / "registre.html").read_text(encoding="utf-8")
-    api = RegistreApi(folder, output, calculate_hash)
-    window = webview.create_window("SHADOWSCAN — le registre", html=html, js_api=api,
-                                   width=1280, height=800, min_size=(900, 600))
+    saved = load_settings()
+    folder = folder or saved.get("folder")
+    if not folder or not Path(folder).expanduser().is_dir():
+        folder = default_folder()
+    url = saved.get("url")
+    api = RegistreApi(folder, output or saved.get("output") or data_dir() / "reports",
+                      calculate_hash=saved.get("hash", True) if calculate_hash is None else calculate_hash,
+                      recursive=saved.get("recursive", False),
+                      url=url if url and organizer.is_local_url(url) else None,
+                      model=saved.get("model", ""), source=saved.get("source", "rules"), autoscan=autoscan,
+                      libraries=saved.get("libraries", False))
+    prefs = load_prefs()
+    theme = prefs["theme"] if prefs["theme"] != "auto" else detect_system()["theme"]
+    window = webview.create_window("SHADOWSCAN", html=load_page(), js_api=api, width=1280, height=820,
+                                   min_size=(900, 600), background_color="#efedf2" if theme == "light" else "#1c2442")
     api._window = window
-    if autoscan:
-        def _autoscan():
-            try:
-                window.evaluate_js("window.__autoscan && window.__autoscan()")
-            except Exception:  # noqa: BLE001 - le scan reste lançable à la main
-                pass
-        window.events.loaded += _autoscan
     webview.start()
     return 0

@@ -1,5 +1,49 @@
 # Changelog
 
+## [2.0.0] — 2026-12-31
+
+### Interface
+- Nouvelle interface, ouverte par défaut par `SHADOWSCAN.exe`. Chaque fichier est un objet posé au sol, éclairé par
+  trois lampes de couleur que tient la souris. Le désordre se range sous vos yeux, une copie n'a pas d'ombre, un nom
+  trompeur est trahi par la sienne. L'ancienne interface reste disponible avec `--gui` et prend le relais si WebView2
+  manque.
+- La scène se passe de bibliothèque externe, se met en veille quand elle ne sert pas et respecte le réglage « moins
+  d'animations ». Sans carte graphique, la liste prend sa place.
+- La liste n'est plus limitée à 3 000 lignes : essayée avec 60 000 fichiers.
+- Historique de tous les rangements, annulables même après avoir fermé l'application.
+- L'IA et les déplacements peuvent être arrêtés en cours de route.
+- La couleur du système n'est plus reprise par défaut (Réglages).
+
+### Destinations
+- « Ranger dans vos dossiers Windows » : photos dans Images, vidéos dans Vidéos, musique dans Musique, documents par
+  sujet dans Documents.
+- Les documents sont classés par sujet quand un mot ne laisse aucun doute (« facture », « CV », « TP3 »…).
+- Les dossiers déjà présents sont réutilisés, accents et synonymes compris.
+
+### IA locale
+- Le modèle n'est plus consulté que pour les documents au nom ambigu. Il choisit dans une liste, et sa réponse n'est
+  retenue que s'il la confirme une deuxième fois.
+- Les modèles « cloud » d'Ollama sont refusés : ils répondent sur `localhost` mais envoient les noms sur Internet.
+- Avertissement si le modèle demande plus de mémoire qu'il n'en reste ; mémoire libérée une minute après usage.
+- `localhost` ne coûte plus deux secondes d'attente par requête sous Windows.
+
+### Corrigé
+- Une coupure entre un déplacement et l'écriture du journal faisait perdre l'annulation : l'intention est maintenant
+  écrite avant l'acte.
+- `http://127.exemple.com` et `file://` passaient pour des adresses locales.
+- Le rangement des sous-dossiers sortait des fichiers de leurs projets.
+- Sous Linux, un fichier apparu entre-temps à la destination pouvait être écrasé.
+- Noms trompeurs non détectés : `.lnk`, `.hta`, extension repoussée par des espaces, inversion U+202E.
+- Un lien physique comptait comme doublon ; un dossier illisible n'apparaissait dans aucune erreur.
+- Les fichiers OneDrive « en ligne seulement » étaient téléchargés pour calculer leur empreinte.
+- Un nom de fichier commençant par `=` pouvait être exécuté comme une formule par le tableur qui ouvre le CSV.
+- Un rapport exporté après un rangement donnait les anciens chemins.
+- Les tests écrivaient dans les vraies préférences de l'utilisateur sous Windows.
+
+### Tests et CI
+- La CI GitHub Actions annoncée en 1.1.0 n'existait pas dans le dépôt : elle est ajoutée (Windows et Ubuntu, Python
+  3.10 à 3.14, ruff).
+
 ## [1.2.0] — 2026-12-23 — « le registre » (à côté)
 
 ### Nouvelle interface, en évaluation

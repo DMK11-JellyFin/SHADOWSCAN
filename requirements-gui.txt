@@ -1,1 +1,5 @@
-customtkinter
+# Interface (python main.py --web)
+pywebview>=5.0; platform_system != "Linux"
+pywebview[qt]>=5.0; platform_system == "Linux"
+# Ancienne interface (python main.py --gui), aussi utilisée en secours
+customtkinter>=5.2

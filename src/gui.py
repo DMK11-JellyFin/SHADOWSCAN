@@ -3,8 +3,6 @@
 # Dépendance : pip install customtkinter
 from __future__ import annotations
 
-import os
-import subprocess
 import sys
 import threading
 import time
@@ -19,13 +17,12 @@ from src import organizer
 from src.analyzer import analyze_files
 from src.reporter import write_reports
 from src.scanner import scan_directory
+from src.system import CAT_LABELS, data_dir, journal_dirs, open_in_system
+from src.system import reveal as reveal_in_explorer
 
 FONT = "Segoe UI" if sys.platform.startswith("win") else "DejaVu Sans"
 MONO = "Consolas" if sys.platform.startswith("win") else "DejaVu Sans Mono"
 REPORT_FILES = ["inventory.csv", "duplicates.csv", "suspicious_files.csv", "scan_errors.csv", "summary.json"]
-CAT_LABELS = {"Documents": "Documents", "Images": "Images", "Videos": "Vidéos", "Audio": "Audio",
-              "Archives": "Archives", "Executables": "Exécutables", "Code": "Code",
-              "Spreadsheets": "Tableurs", "Other": "Autres"}
 DONUT_COLORS = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2", "#edc948", "#b07aa1", "#9c755f", "#bab0ac"]
 SPINNER = "⠋⠙⠚⠞⠖⠦⠴⠲⠳⠏"  # animation discrète pendant les tâches de fond
 
@@ -87,22 +84,6 @@ def duplicate_waste(group, size_by_path) -> int:
     """Espace récupérable théorique : (n-1) copies."""
     sizes = [size_by_path.get(p, 0) for p in group["paths"]]
     return sum(sizes) - (max(sizes) if sizes else 0)
-
-
-def open_in_system(path: Path) -> None:
-    if sys.platform.startswith("win"):
-        os.startfile(str(path))  # type: ignore[attr-defined]
-    elif sys.platform == "darwin":
-        subprocess.Popen(["open", str(path)])
-    else:
-        subprocess.Popen(["xdg-open", str(path)])
-
-
-def reveal_in_explorer(path: Path) -> None:
-    if sys.platform.startswith("win"):
-        subprocess.Popen(["explorer", "/select,", str(path)])
-    else:
-        open_in_system(path.parent)
 
 
 # ---------- Widgets ----------
@@ -167,8 +148,9 @@ class TablePage(ctk.CTkFrame):
         inner = ctk.CTkFrame(card, fg_color="transparent")
         inner.pack(fill="both", expand=True, padx=6, pady=6)
         self.tree = ttk.Treeview(inner, columns=[c[0] for c in columns], show="headings", style="SS.Treeview")
-        for (cid, head_text), width in zip(columns, widths):
-            self.tree.heading(cid, text=head_text, anchor="w", command=(lambda c=cid: self._sort_by(c)) if sortable else None)
+        for (cid, head_text), width in zip(columns, widths, strict=True):
+            self.tree.heading(cid, text=head_text, anchor="w",
+                              command=(lambda c=cid: self._sort_by(c)) if sortable else None)
             self.tree.column(cid, width=width, anchor="w")
         vsb = ctk.CTkScrollbar(inner, command=self.tree.yview)
         hsb = ctk.CTkScrollbar(inner, orientation="horizontal", command=self.tree.xview)
@@ -217,8 +199,9 @@ class TablePage(ctk.CTkFrame):
         sel = self.tree.selection()
         if not sel or self.path_col is None:
             return []
-        value = str(self.tree.item(sel[0], "values")[self.path_col])
-        return [p.strip() for p in value.split(" | ")] if self.multi else [value]
+        if self.multi:  # la liste d'origine, pas le texte affiché : un nom peut contenir « | »
+            return list(self.row_data.get(sel[0], []))
+        return [str(self.tree.item(sel[0], "values")[self.path_col])]
 
     def _popup(self, event):
         row = self.tree.identify_row(event.y)
@@ -437,8 +420,8 @@ class DirPickerDialog(ctk.CTkToplevel):
 
         top = ctk.CTkFrame(self, fg_color="transparent")
         top.pack(fill="x", padx=16, pady=(14, 8))
-        ghost = dict(height=34, corner_radius=5, fg_color=col("card2"),
-                     hover_color=col("border"), text_color=col("text"))
+        ghost = {"height": 34, "corner_radius": 5, "fg_color": col("card2"),
+                 "hover_color": col("border"), "text_color": col("text")}
         ctk.CTkButton(top, text="↑", width=38, command=self._up, **ghost).pack(side="left")
         ctk.CTkButton(top, text="Accueil", width=84, command=lambda: self._go(Path.home()),
                       **ghost).pack(side="left", padx=(6, 0))
@@ -604,7 +587,7 @@ class ShadowScanApp(ctk.CTk):
 
     def _tag_trees(self):
         for page in (self.files_page, self.dups_page, self.sus_page, self.errs_page, self.org_page):
-            page.tree.tag_configure("odd", background=cur("card2") if False else cur("card"))
+            page.tree.tag_configure("odd", background=cur("card"))
             page.tree.tag_configure("even", background=cur("card"))
             alt = "#30333a" if ctk.get_appearance_mode() == "Dark" else "#f6f6f6"
             page.tree.tag_configure("odd", background=alt)
@@ -902,10 +885,16 @@ class ShadowScanApp(ctk.CTk):
                     top.sort(key=lambda t: -t[1])
                     del top[8:]
 
+        def on_hash(done, total, path):
+            with self.lock:
+                live["path"] = f"Recherche des doublons ({100 * done // max(1, total)} %) : {path}"
+
+        exclude = [Path(self.output_var.get()).expanduser(), data_dir()]
+
         def worker():
             try:
                 records, errors = scan_directory(root, calculate_hash=calc, progress=on_progress,
-                                                 stop_event=self.stop_event)
+                                                 stop_event=self.stop_event, exclude=exclude, hash_progress=on_hash)
                 self.result = ("ok", records, errors, analyze_files(records))
             except Exception as exc:  # noqa: BLE001
                 self.result = ("err", str(exc))
@@ -989,7 +978,7 @@ class ShadowScanApp(ctk.CTk):
             c.create_text(cx, cy + 12, text="Lance un scan", fill=cur("muted"), font=(FONT, 10))
             return
         angle = 90.0
-        for i, (cat, sz) in enumerate(cats):
+        for i, (_cat, sz) in enumerate(cats):
             ext = -360.0 * sz / total * self.donut_progress
             if abs(ext) > 0.3:
                 c.create_arc(*box, start=angle, extent=max(ext, -359.9), style="arc", width=t,
@@ -1043,7 +1032,7 @@ class ShadowScanApp(ctk.CTk):
         self.dups_page.clear()
         for g in sorted(a["duplicate_groups"], key=lambda g: -duplicate_waste(g, size_by_path)):
             self.dups_page.add((len(g["paths"]), format_size(duplicate_waste(g, size_by_path)),
-                                g["sha256"][:16] + "…", " | ".join(g["paths"])))
+                                g["sha256"][:16] + "…", " | ".join(g["paths"])), data=g["paths"])
         empty = "Hachage désactivé : pas de détection de doublons." if not self.hash_var.get() else None
         self.dups_page.finish(empty)
         self.sus_page.clear()
@@ -1230,10 +1219,11 @@ class ShadowScanApp(ctk.CTk):
         def on_progress(done, total):
             state["done"], state["total"] = done, total
 
+        exclude = [Path(self.output_var.get()).expanduser(), data_dir()]  # variables Tk : lues hors du thread
+
         def worker():
             try:
-                out = Path(self.output_var.get()).expanduser()
-                records = organizer.list_files(root, recursive, exclude=[out])
+                records = organizer.list_files(root, recursive, exclude=exclude)
                 state["total"] = len(records)
                 moves, warnings = organizer.build_plan(root, records, use_ai, model, url, self.org_stop, on_progress)
                 state["result"] = ("ok", moves, warnings, len(records))
@@ -1416,12 +1406,13 @@ class ShadowScanApp(ctk.CTk):
     def undo_last(self):
         if self.org_busy:
             return
-        journal_dir = Path(self.output_var.get()).expanduser().resolve() / "journals"
-        path = organizer.latest_journal(journal_dir) if journal_dir.is_dir() else None
+        path = organizer.latest_journal(journal_dirs(self.output_var.get()))
         if path is None:
             notify(self, "info", "Aucun rangement à annuler.")
             return
-        if not confirm(self, f"Remettre les fichiers à leur place d'origine ?\n{path.name}",
+        journal = organizer.read_journal(path)
+        if not confirm(self, f"Remettre {len(journal['moves'])} fichier(s) à leur place d'origine ?\n"
+                             f"{journal.get('root', path.name)}",
                        confirm_text="Remettre en place"):
             return
 
