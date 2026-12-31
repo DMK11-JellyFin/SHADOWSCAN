@@ -146,11 +146,15 @@ const stage=(()=>{
     if(root.dataset.state==='ready')scene.inset({left:18,right:$('#sheet').offsetWidth+14,top:at.top+Math.max(at.height,156)+6,bottom:innerHeight-$('#views').getBoundingClientRect().top+34});
     else scene.inset({left:20,right:20,top:58,bottom:innerHeight-Math.min(at.top,innerHeight-90)+16});
   }
+  const spot=l=>`left:${l.x.toFixed(1)}px;top:${l.y.toFixed(1)}px;max-width:${Math.max(0,l.w).toFixed(0)}px`;
+  let signs=new Map();
+  scene.onplace=list=>{for(const l of list){const b=signs.get(l.key);if(b)b.style.cssText=spot(l)}};
   scene.onlabels=(list,calm)=>{$('#labels').classList.toggle('calm',!!calm);$('#labels').innerHTML=list.filter(l=>l.w>=38).map(l=>
-    `<button type="button" tabindex="-1" data-group="${esc(l.key)}" style="left:${l.x.toFixed(1)}px;top:${l.y.toFixed(1)}px;max-width:${l.w.toFixed(0)}px" title="${esc(inRoot(l.key))}, ${pl(l.n,'fichier')}"><b>${nick(l.key,'')}</b> ${n0(l.n)}</button>`).join('');if(picking)offer()};
+    `<button type="button" tabindex="-1" data-group="${esc(l.key)}" style="${spot(l)}" title="${esc(inRoot(l.key))}, ${pl(l.n,'fichier')}"><b>${nick(l.key,'')}</b> ${n0(l.n)}</button>`).join('');signs=new Map([...$('#labels').children].map(b=>[b.dataset.group,b]));if(picking)offer()};
   // Les blocs de l'interface sont éclairés par la même lampe : leur ombre s'éloigne d'elle.
-  scene.onlight=(x,y)=>{for(const el of document.querySelectorAll('.cast,.hero,#headline,.top')){
-    const b=el.getBoundingClientRect();if(!b.width)continue;
+  // Tout mesurer, puis tout écrire : alterner obligerait la page à se recalculer pour chaque bloc.
+  scene.onlight=(x,y)=>{for(const [el,b] of [...document.querySelectorAll('.cast,.hero,#headline,.top')].map(el=>[el,el.getBoundingClientRect()])){
+    if(!b.width)continue;
     const dx=b.left+b.width/2-x,dy=b.top+b.height/2-y,d=Math.hypot(dx,dy)||1,k=Math.min(1,.35+d/700);
     el.style.setProperty('--dx',(dx/d*k).toFixed(2));el.style.setProperty('--dy',(dy/d*k).toFixed(2))}};
   if(!scene.ok&&!calm.matches)addEventListener('pointermove',e=>scene.onlight(e.clientX,e.clientY)); // sans scène, la lampe est la souris
@@ -166,7 +170,6 @@ const stage=(()=>{
   canvas.addEventListener('pointerleave',()=>{hover=null;tip.hidden=true});
   const folderOf=it=>view==='after'?it.to:it.src;
   canvas.addEventListener('click',()=>{if(!hover)return;if(picking&&view!=='dup'){const d=folderOf(hover);tip.hidden=true;hover=null;choose(d)}else goTo(hover.first)});
-  addEventListener('resize',()=>requestAnimationFrame(lay));
 
   return {
     update,lay,
@@ -201,8 +204,9 @@ window.__active=on=>root.toggleAttribute('data-asleep',!on);
 addEventListener('focus',()=>__active(true));addEventListener('blur',()=>{if(settings.titlebar!=='win32')__active(false)});
 let full=null;  // sous Linux, src/titlebar_qt.py dit si la fenêtre est agrandie : la taille ne suffit pas sous Wayland
 window.__full=on=>{full=on;fullSize()};
+const isFull=()=>full??(Math.abs(innerWidth-screen.availWidth)<4&&Math.abs(innerHeight-screen.availHeight)<4);
 function fullSize(){
-  const on=full??(Math.abs(innerWidth-screen.availWidth)<4&&Math.abs(innerHeight-screen.availHeight)<4),b=$('[data-win=maximize]');
+  const on=isFull(),b=$('[data-win=maximize]');
   root.toggleAttribute('data-full',on);b.title=on?T('Rétablir'):T('Agrandir');b.setAttribute('aria-label',b.title);
 }
 const windowCommand=name=>api()&&api().window_command(name==='maximize'&&'full'in root.dataset?'restore':name);
@@ -210,7 +214,14 @@ document.querySelectorAll('[data-win]').forEach(b=>b.onclick=()=>windowCommand(b
 // Un dialogue ouvert rend la page inerte ; les boutons de la fenêtre, eux, doivent toujours répondre.
 $('#dialog').addEventListener('pointerup',e=>{if(e.target!==$('#dialog'))return;
   for(const b of document.querySelectorAll('[data-win]')){const r=b.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom)windowCommand(b.dataset.win)}});
-addEventListener('resize',fullSize);fullSize();
+fullSize();
+// Pendant qu'on étire la fenêtre, la page ne fait que suivre ; le travail soigné attend la fin du geste.
+let stretching=0;
+addEventListener('resize',()=>{
+  clearTimeout(stretching);root.dataset.stretch='1';scene.stretch(true);stage.lay();
+  if(isFull()!=='full'in root.dataset)fullSize();
+  stretching=setTimeout(()=>{delete root.dataset.stretch;scene.stretch(false)},180);
+});
 // Sous Linux, la fenêtre n'a plus de cadre : la page dit quand on saisit la bande du haut ou un bord.
 function grips(){
   const strip=$('.drag'),rim=5,corner=14;let held=null;
@@ -322,23 +333,27 @@ function swap(el,html){
   el.innerHTML=html;
   if(had)(el.id!=='rows'&&same&&el.querySelector(same)||$('#list')).focus({preventScroll:true});
 }
+// Ce que la liste montre déjà : la dernière ligne écrite et la place prise par la barre de défilement.
+let written=[0,0];
+const bar=()=>$('#list').offsetWidth-$('#list').clientWidth,lowest=()=>Math.min(lines.length,Math.ceil(($('#list').scrollTop+$('#list').clientHeight)/ROW));
 function paint(){
   const el=$('#list'),rows=$('#rows');
   rows.style.height=lines.length*ROW+'px';
   el.setAttribute('aria-rowcount',lines.length);
-  $('#head').style.setProperty('--bar',el.offsetWidth-el.clientWidth+'px');
+  written=[lines.length,bar()];$('#head').style.setProperty('--bar',written[1]+'px');
   if(!lines.length){
     swap(rows,`<div class="row empty">${view==='dup'&&!$('#q').value&&!cat?(settings.hash?T('Aucun doublon : chaque fichier est unique.'):T('La recherche de doublons est désactivée dans les réglages.')):`${T('Aucun fichier ne correspond.')} <button type="button" class="btn link" data-clear>${T('Effacer les filtres')}</button>`}</div>`);
     return;
   }
-  const from=Math.max(0,Math.floor(el.scrollTop/ROW)-8),to=Math.min(lines.length,Math.ceil((el.scrollTop+el.clientHeight)/ROW)+8);
+  const from=Math.max(0,Math.floor(el.scrollTop/ROW)-8),to=Math.min(lines.length,lowest()+8);
+  written[0]=to;
   let html='';for(let i=from;i<to;i++)html+=rowHtml(i);
   swap(rows,html);
   if(cursor>=from&&cursor<to)el.setAttribute('aria-activedescendant','r'+cursor);else el.removeAttribute('aria-activedescendant');
 }
 let painting=0;
 $('#list').addEventListener('scroll',()=>{if(!painting)painting=requestAnimationFrame(()=>{painting=0;paint()})});
-new ResizeObserver(()=>paint()).observe($('#list'));
+new ResizeObserver(()=>{if(lowest()>written[0]||bar()!==written[1])paint()}).observe($('#list'));
 
 // ---------- rendu ----------
 function findings(){

@@ -8,7 +8,7 @@ const scene=(()=>{
   const still=matchMedia('(prefers-reduced-motion: reduce)');
   const MAX=1500,FLOATS=12,JITTER=4,LAMP_Z=5.2,FOV=.42,TILTS={word:1.36,count:1.36,files:.95};
   const none=()=>{};
-  const off={ok:false,word:none,count:none,show:none,mark:none,look:none,theme:none,inset:none,pick:()=>null,hop:none,spin:none,yield:none,onlabels:none,onlight:none};
+  const off={ok:false,word:none,count:none,show:none,mark:none,look:none,theme:none,inset:none,stretch:none,pick:()=>null,hop:none,spin:none,yield:none,onlabels:none,onplace:none,onlight:none};
   if(!gl)return off;
 
   // ---------- nuanceurs ----------
@@ -61,9 +61,9 @@ void main(){vec2 away=iA.xy-uLamp.xy;float d=max(length(away),.001),v=aPos.y,t=u
   gl_Position=proj(vec3(iA.xy+away*len+vec2(-away.y,away.x)*wide,0.));}`,OUT+`uniform float uBlink;uniform vec4 uGlow;void main(){o=uBlink>=0.?uGlow:vec4(1.);}`);
   const floorP=()=>program(`#version 300 es
 void main(){vec2 p=vec2(gl_VertexID%2,gl_VertexID/2)*4.-1.;gl_Position=vec4(p,1.,1.);}`,HEAD.replace('#version 300 es\n','#version 300 es\n')+`out vec4 o;`+LIGHT+`
-uniform sampler2D uS[3];uniform vec2 uSize;uniform vec3 uFloor;
+uniform sampler2D uS[3];uniform vec4 uView;uniform vec2 uPart;uniform vec3 uFloor;
 float shade(sampler2D s,vec2 uv,vec2 px){vec4 t=texture(s,uv)*2.+texture(s,uv+px)+texture(s,uv-px)+texture(s,uv+px*vec2(-1.,1.))+texture(s,uv+px*vec2(1.,-1.));return dot(t,vec4(1./24.));}
-void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
+void main(){vec2 uv=(gl_FragCoord.xy-uView.xy)/uView.zw,n=uv*2.-1.,px=2.2/uView.zw*uPart;uv*=uPart;
   vec3 d=vec3((n.x-uProj.z)/uProj.x,0.,0.);float y=(n.y-uProj.w)/uProj.y;d.y=y*uTilt.y+uTilt.x;d.z=y*uTilt.x-uTilt.y;
   vec3 p=uEye+d*(-uEye.z/d.z);
   float k=grain(gl_FragCoord.xy)-.5;px*=1.+k;
@@ -114,18 +114,22 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
     const at=(x,y)=>ground(x,y,0,goal),l=inset.left,r=W-inset.right,low=at(l,H-inset.bottom),lowR=at(r,H-inset.bottom),top=at(l,inset.top);
     field={x:(low[0]+lowR[0])/2,w:lowR[0]-low[0],y0:low[1],y1:top[1]};
   }
+  // Tant qu'on étire la fenêtre (`fluid`), refaire les images de la carte graphique à chaque taille coûterait trop cher :
+  // la toile prend une fois la taille de l'écran, un peu moins fine, et seule la part visible (`part`) est dessinée.
+  let fluid=false,part=[1,1],fresh=false;
   function resize(){
-    if(!g)return;
-    const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;
-    W=r.width;H=r.height;const d=Math.min(devicePixelRatio||1,1.5)*scale,w=Math.round(W*d),h=Math.round(H*d);
-    if(canvas.width!==w||canvas.height!==h||!g.sized){g.sized=true;
-      canvas.width=w;canvas.height=h;
+    if(!g||!innerWidth||!innerHeight)return;
+    W=innerWidth;H=innerHeight;const d=Math.min(devicePixelRatio||1,1.5)*scale*(fluid?.5:1);
+    let w=Math.round(W*d),h=Math.round(H*d);part=[w,h];
+    if(fluid){const s=window.screen;w=Math.max(w,Math.round(s.width*d));h=Math.max(h,Math.round(s.height*d))}
+    if(canvas.width!==w||canvas.height!==h||!g.sized){g.sized=fresh=true;
+      canvas.width=w;canvas.height=h;canvas.style.width=fluid?w/d+'px':'';canvas.style.height=fluid?h/d+'px':'';
       for(const s of g.shades){gl.bindTexture(gl.TEXTURE_2D,s.t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w>>1,h>>1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
         for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
         gl.bindFramebuffer(gl.FRAMEBUFFER,s.f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,s.t,0)}
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     }
-    if(cam)cam=lens(cam.D,cam.tilt,cam.ox,cam.oy);aim();
+    if(cam)cam=lens(cam.D,cam.tilt,cam.ox,cam.oy);aim();if(fluid)cam=goal;
   }
   function ground(px,py,z=0,c=cam){
     const X=(px/W*2-1-c.ox)/c.kx,Y=(1-py/H*2-c.oy)/c.ky,dy=Y*c.st+c.ct,dz=Y*c.ct-c.st,s=(z-c.eye[2])/dz;
@@ -137,7 +141,7 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
   }
 
   // ---------- objets et mouvements ----------
-  let tiles=new Map(),order=[],labels=[],mode='',hot=null,api={ok:true,onlabels:none,onlight:none};
+  let tiles=new Map(),order=[],labels=[],mode='',hot=null,api={ok:true,onlabels:none,onplace:none,onlight:none};
   const rnd=seed=>{let s=(seed*2654435761+1)>>>0;return ()=>((s=Math.imul(s^s>>>15,2246822519)+0x9e3779b9>>>0)/4294967296)};
   // Le type donne la silhouette, la taille donne la hauteur : un gros fichier fait de l'ombre aux autres.
   const SHAPE={Documents:[.66,.2],Tableurs:[.66,.3],Images:[.82,.14],'Vidéos':[1,.34],Audio:[.24,.24],Archives:[.62,.62],Programmes:[.5,.5],Code:[.5,.16]};
@@ -229,10 +233,8 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
       out.push(o)});
     return [out,gs];
   }
-  function tell(gs,calm){
-    labels=gs.map(g=>{const [x,y]=screen(g.x+g.W/2,g.y-.18,0,goal);return {key:g.key,n:g.n,x,y,w:screen(g.x+g.room,g.y,0,goal)[0]-screen(g.x,g.y,0,goal)[0]}});
-    api.onlabels(labels,calm);
-  }
+  const place=l=>{[l.x,l.y]=screen(l.gx+l.W/2,l.gy-.18,0,goal);l.w=screen(l.gx+l.room,l.gy,0,goal)[0]-screen(l.gx,l.gy,0,goal)[0];return l};
+  function tell(gs,calm){labels=gs.map(g=>place({key:g.key,n:g.n,gx:g.x,gy:g.y,W:g.W,room:g.room}));api.onlabels(labels,calm)}
   // Écrit un mot avec des blocs : on le dessine en petit, puis on pose un bloc sur chaque pixel plein.
   const known=new Map(),pen=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
   function spell(text,want){
@@ -267,10 +269,10 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
   function lit(u,L){const wide=look.night&&mode==='files'; // la nuit, devant les fichiers, la lampe porte plus loin
     gl.uniform3fv(u.uL,L.flat());gl.uniform3fv(u.uC,look.C.flat().map(c=>wide?c*1.35:c));gl.uniform3fv(u.uAmb,look.amb);gl.uniform3fv(u.uFar,look.far);gl.uniform3fv(u.uFall,wide?look.fall.map(f=>f*1.45):look.fall);gl.uniform1f(u.uNight,look.night)}
   function draw(){
-    const L=lamps();
+    const L=lamps(),[w,h]=part,low=canvas.height-h; // la toile est calée en haut à gauche, WebGL compte depuis le bas
     gl.bindBuffer(gl.ARRAY_BUFFER,g.tiles);gl.bufferSubData(gl.ARRAY_BUFFER,0,data,0,count*FLOATS);
     if(liarCount){gl.bindBuffer(gl.ARRAY_BUFFER,g.liars);gl.bufferSubData(gl.ARRAY_BUFFER,0,liars,0,liarCount*FLOATS)}
-    gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.viewport(0,0,canvas.width>>1,canvas.height>>1);gl.clearColor(0,0,0,0);
+    gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.viewport(0,0,w>>1,h>>1);gl.clearColor(0,0,0,0);
     const mid=[light.at[0],light.at[1],LAMP_Z];
     const watch=()=>{const b=clock%4.3;gl.uniform3fv(g.beast.u.uLamp,mid);gl.uniform1f(g.beast.u.uBlink,b<.16?Math.abs(b-.08)/.08:1);gl.bindVertexArray(g.eyesV)};
     for(let i=0;i<3;i++){
@@ -283,13 +285,14 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
         gl.uniform1f(g.beast.u.uBlink,-1);gl.bindVertexArray(g.beastV);gl.drawArraysInstanced(gl.TRIANGLES,0,beast.length/3,liarCount);
         watch();gl.uniform4f(g.beast.u.uGlow,0,0,0,0);gl.drawArraysInstanced(gl.TRIANGLES,0,eyes.length/3,liarCount)}
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(g.floor.p);camera(g.floor.u);lit(g.floor.u,L);gl.uniform2f(g.floor.u.uSize,canvas.width,canvas.height);gl.uniform3fv(g.floor.u.uFloor,look.floor);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,low,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(g.floor.p);camera(g.floor.u);lit(g.floor.u,L);gl.uniform4f(g.floor.u.uView,0,low,w,h);gl.uniform2f(g.floor.u.uPart,(w>>1)/(canvas.width>>1),(h>>1)/(canvas.height>>1));gl.uniform3fv(g.floor.u.uFloor,look.floor);
     for(let i=0;i<3;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,g.shades[i].t)}gl.uniform1iv(g.floor.u.uS,[0,1,2]);
     gl.bindVertexArray(g.empty);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     if(look.night&&liarCount){gl.useProgram(g.beast.p);camera(g.beast.u);watch();gl.uniform4f(g.beast.u.uGlow,1,.38,.6,1);gl.drawArraysInstanced(gl.TRIANGLES,0,eyes.length/3,liarCount)} // ses yeux luisent dans le noir
     gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(g.tile.p);camera(g.tile.u);lit(g.tile.u,L);gl.bindVertexArray(g.tileV);gl.drawArraysInstanced(gl.TRIANGLES,0,30,count);
+    if(fluid)return;
     const [x,y]=screen(light.at[0],light.at[1],2);if(Math.abs(x-told[0])+Math.abs(y-told[1])>4){told=[x,y];api.onlight(x,y)}
   }
   // Pleine cadence quand quelque chose bouge ; au repos 30 images par seconde, 8 si une autre fenêtre est active ;
@@ -298,7 +301,7 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
     raf=0;const dt=Math.min(.05,(t-last)/1000||.016),resting=time>busyUntil;
     if(!g||!cam)return;
     const pause=busy===2?200:!resting?0:busy||!document.hasFocus()?120:31; // laisse le processeur à un gros dossier qui se charge
-    if(t-last<pause&&!still.matches){raf=requestAnimationFrame(frame);return}
+    if(t-last<pause&&!fresh&&!still.matches){raf=requestAnimationFrame(frame);return}
     last=t;time+=dt;if(!still.matches)clock+=dt;
     const k=1-Math.exp(-dt*(light.free?9:5));light.at[0]+=(light.to[0]-light.at[0])*k;light.at[1]+=(light.to[1]-light.at[1])*k;
     light.extra*=Math.exp(-dt*1.6);if(!still.matches)light.spin+=dt*(.16+light.extra);
@@ -307,8 +310,8 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
     if(!still.matches&&clock-touched>3.5&&field&&mode!=='files'){const a=clock*.42;light.to=[field.x+Math.sin(a)*field.w*.36,(field.y0+field.y1)/2+Math.sin(a*1.7+1)*(field.y1-field.y0)*.3+.6]}
     const moving=step(dt)||glide||Math.hypot(light.to[0]-light.at[0],light.to[1]-light.at[1])>.01||light.extra>.05;
     if(moving)busyUntil=time+.2;
-    draw();
-    if(!resting&&dt>.034){if(++slow>40&&scale>.7){scale*=.85;slow=0;resize()}}else if(slow>0)slow-=.5; // machine à la peine : moins de pixels
+    fresh=false;draw();if(fluid&&labels.length)api.onplace(labels.map(place));
+    if(!fluid&&!resting&&dt>.034){if(++slow>40&&scale>.7){scale*=.85;slow=0;resize()}}else if(slow>0)slow-=.5; // machine à la peine : moins de pixels
     if(document.hidden||!moving&&(still.matches||clock-touched>60))return;
     raf=requestAnimationFrame(frame);
   }
@@ -322,7 +325,6 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
 
   let again=()=>{};
   const turn=m=>{mode=m;if(field)aim();else resize()};
-  let sized=0;new ResizeObserver(()=>{resize();clearTimeout(sized);sized=setTimeout(()=>again(true),120);wake()}).observe(canvas);
   // La police du titre arrive juste après la page : le mot est réécrit avec elle.
   document.fonts.load('20px Titre').then(()=>{known.clear();if(mode!=='files')again()},none);
   try{build()}catch(e){console.error('Scène indisponible : '+e.message);return off} // l'outil marche sans elle
@@ -354,7 +356,9 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
       // Le jour, une salle blanche où les couleurs restent pures. La nuit, la lampe est la seule lumière et s'éteint vite.
       look=dark?{night:1,amb:[.032,.02,.066],far:[0,0,0],floor:[.36,.27,.48],fall:[4.3,4.7,5.8],C}
         :{night:0,amb:[.045,.02,.1],far:[.17,.165,.18],floor:[.94,.94,.945],fall:[22,21,21],C};wake()},
-    inset(v){if(Object.keys(v).every(k=>Math.abs(inset[k]-v[k])<2))return;inset={...inset,...v};resize();again(true)},
+    inset(v){if(Object.keys(v).every(k=>Math.abs(inset[k]-v[k])<(fluid?.1:2)))return;inset={...inset,...v};resize();if(!fluid)again(true)},
+    // La fenêtre change de taille : la vue suit, les objets gardent leur place. À la fin, ils se rangent dans la nouvelle.
+    stretch(on){fluid=on;resize();if(!on){told=[-99,0];again(true)}wake()},
     // 0 : rien d'autre à faire. 1 : ralentit au repos. 2 : presque à l'arrêt.
     yield(level){busy=level},
   });
