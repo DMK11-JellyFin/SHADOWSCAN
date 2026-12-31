@@ -1,125 +1,128 @@
 # SHADOWSCAN
 
-Met de l'ordre dans un dossier encombré : SHADOWSCAN analyse le dossier, repère les doublons et les noms trompeurs, puis propose une destination pour chaque fichier. Vous vérifiez, vous déplacez, et tout rangement s'annule. En français ou en anglais.
+English | [Français](README.fr.md)
 
-Tout se passe sur votre ordinateur. Rien n'est effacé pour de bon, rien n'est écrasé, rien n'est envoyé sur Internet.
+Tidies up a messy folder: SHADOWSCAN scans it, spots duplicates and misleading names, then suggests a destination for every file. You check, you move, and every move can be undone. In English or French.
 
-![L'accueil : le titre en volume, et une créature qui sort de son ombre](docs/accueil.png)
+Everything happens on your computer. Nothing is erased for good, nothing is overwritten, nothing is sent over the Internet.
 
-Chaque fichier est un objet posé au sol, et votre souris tient la lumière. [Voir le film](docs/film.mp4) (28 secondes).
+![The welcome screen: the title in blocks, and a creature stepping out of its shadow](docs/en/home.png)
 
-![Le rangement proposé : chaque dossier en rangs, le nom trompeur trahi par son ombre](docs/principal.png)
+Every file is an object standing on the floor, and your mouse holds the light. [Watch the film](docs/en/film.mp4) (28 seconds).
 
-- La **hauteur** d'un objet suit la taille du fichier, sa silhouette suit son type.
-- Ce qui traîne à la racine est en **tas**. Ce qui est dans un dossier est en **rangs**. Quand la proposition arrive, le désordre se range sous vos yeux, mais rien n'a encore bougé sur le disque.
-- Une **copie** flotte, sans ombre.
-- Un **nom trompeur** a l'air d'un fichier ordinaire. Son ombre dit la vérité.
-- L'**onglet** en haut à gauche a des yeux. Il suit la lumière, cherche pendant l'analyse, se méfie d'un nom trompeur et dort quand vous changez de fenêtre.
+![The suggested order: each folder in rows, the misleading name given away by its shadow](docs/en/tidied.png)
 
-## Installer et lancer
+- The **height** of an object follows the file's size, its shape follows the file's type.
+- Loose files lie in a **heap**. Files inside a folder stand in **rows**. When the suggestion arrives, the mess sorts itself out before your eyes, but nothing has moved on the disk yet.
+- A **copy** floats and has no shadow.
+- A **misleading name** looks like an ordinary file. Its shadow tells the truth.
+- The **tab** in the top left corner has eyes. It follows the light, searches during a scan, squints at a misleading name and sleeps when you switch to another window.
 
-Python 3.10 ou plus récent, sous Windows ou Linux.
+## Install and run
+
+Python 3.10 or later, on Windows or Linux.
 
     pip install -r requirements-gui.txt
     python main.py --web
 
-| Besoin | Commande |
+| To do this | Use this command |
 |---|---|
-| Ouvrir l'interface | `python main.py --web` |
-| Ouvrir et analyser aussitôt | `python main.py --web --scan --folder "%USERPROFILE%\Downloads"` |
-| Sans console | `pythonw shadowscan_app.py` |
-| Rapports seuls, sans interface | `python main.py --folder <dossier> --output <dossier des rapports>` |
-| Ne pas chercher les doublons | ajouter `--no-hash` |
-| Choisir la langue de cette ouverture | ajouter `--lang en` ou `--lang fr` |
-| Ancienne interface | `python main.py --gui` |
+| Open the interface | `python main.py --web` |
+| Open it and scan right away | `python main.py --web --scan --folder "%USERPROFILE%\Downloads"` |
+| Run without a console | `pythonw shadowscan_app.py` |
+| Write the reports only, no interface | `python main.py --folder <folder> --output <reports folder>` |
+| Skip the search for duplicates | add `--no-hash` |
+| Choose the language for this run | add `--lang en` or `--lang fr` |
+| Open the old interface | `python main.py --gui` |
 
-Pour obtenir un logiciel autonome, double-cliquez sur `build_exe.bat`. Le résultat est `dist\SHADOWSCAN.exe`. Il n'est pas signé : Windows SmartScreen ou un antivirus peut le signaler.
+To get a standalone program, double-click `build_exe.bat`. The result is `dist\SHADOWSCAN.exe`. It isn't signed, so Windows SmartScreen or an antivirus may warn you about it.
 
-## Où vont les fichiers
+## Where files go
 
-Le menu en bas de la fenêtre offre deux façons de ranger :
+The menu at the bottom of the window offers two ways to tidy:
 
-- **Ranger dans ce dossier** crée des sous-dossiers sur place (Images, Vidéos, Factures…).
-- **Ranger dans vos dossiers Windows** envoie les photos dans votre dossier Images, les vidéos dans Vidéos, la musique dans Musique, et les documents, par sujet, dans Documents. La confirmation montre le vrai chemin de chaque dossier et signale ceux que OneDrive envoie en ligne.
+- **Tidy inside this folder** creates subfolders on the spot (Pictures, Videos, Invoices…).
+- **Tidy into your Windows folders** sends photos to your Pictures folder, videos to Videos, music to Music, and documents to Documents, sorted by subject. The confirmation shows the real path of each folder and points out the ones OneDrive uploads.
 
-Les dossiers qui existent déjà sont réutilisés : si vous avez un dossier « École », les cours y vont.
+Existing folders are reused: if you already have a "Courses" folder, your coursework goes there.
 
-## Les copies
+## Copies
 
-Cliquez **Doublons** pour ne voir qu'eux, puis **Mettre à la Corbeille**. Chaque copie est présentée à côté du fichier qui reste, et vous décochez celles que vous voulez garder. Pour une seule copie, sélectionnez-la et appuyez sur `Suppr`. Si SHADOWSCAN a retenu le mauvais original, choisissez-en un autre avec **Garder comme original**.
+Click **Duplicates** to see only those, then **Move to Recycle Bin**. Each copy is shown next to the file that stays, and you untick the ones you want to keep. For a single copy, select it and press `Delete`. If SHADOWSCAN picked the wrong original, choose another one with **Keep as the original**.
 
-Juste avant, les deux fichiers sont comparés octet par octet : si l'un a changé depuis l'analyse, la copie reste en place. Une copie se restaure depuis la Corbeille, et la place est libérée quand vous la videz. Là où la Corbeille n'existe pas (clé USB, disque réseau), SHADOWSCAN refuse plutôt que d'effacer.
+Just before that, the two files are compared byte by byte: if either has changed since the scan, the copy stays where it is. You can restore a copy from the Recycle Bin, and the space is freed when you empty it. Where there is no Recycle Bin (USB stick, network drive), SHADOWSCAN refuses rather than erase.
 
-## Règles ou IA locale
+## Rules or local AI
 
-**Règles** est instantané. L'extension décide pour les photos, les vidéos, la musique, les archives et les programmes. Pour un document, un mot sans ambiguïté suffit : « facture », « CV », « TP3 », « ordonnance »…
+**Rules** are instant. The extension decides for photos, videos, music, archives and programs. For a document, one unmistakable word is enough: "invoice", "resume", "homework", "prescription"…
 
-**IA locale** ajoute un modèle [Ollama](https://ollama.com) pour les documents dont le nom demande réflexion. Il ne peut donc pas mettre une vidéo au mauvais endroit : on ne lui pose pas la question. Il choisit dans une liste de dossiers, et chaque nom lui est soumis deux fois, dans un ordre différent. Si les deux réponses diffèrent, SHADOWSCAN garde la règle.
+**Local AI** adds an [Ollama](https://ollama.com) model for documents whose name takes some thought. It can't put a video in the wrong place, because it is never asked about videos. It chooses from a list of folders, and sees each name twice, in a different order. If the two answers differ, SHADOWSCAN keeps the rule.
 
-Modèle conseillé : `lfm3:1.7b`, 1,1 Go à télécharger, environ 1,2 Go en mémoire, sans carte graphique.
+Recommended model: `lfm3:1.7b`, a 1.1 GB download, about 1.2 GB in memory, no graphics card needed.
 
     ollama pull lfm3:1.7b
 
-SHADOWSCAN prévient si le modèle choisi demande plus de mémoire qu'il n'en reste, et le libère une minute après usage.
+SHADOWSCAN warns you if the chosen model needs more memory than you have left, and frees that memory one minute after use.
 
-Le modèle ne reçoit que des noms de fichiers et de dossiers, jamais leur contenu. Une adresse Ollama qui n'est pas sur votre machine est refusée, tout comme les modèles « cloud », qu'Ollama exécute sur ses propres serveurs.
+The model only receives file and folder names, never their content. An Ollama address that isn't on your own machine is refused, and so are "cloud" models, which Ollama runs on its own servers.
 
-## Ce qui est garanti
+## What is guaranteed
 
-- **Aucun écrasement.** Si un nom est pris, le fichier devient `nom (1).ext`.
-- **Rien n'est effacé pour de bon.** Seules les copies identiques peuvent partir, à la Corbeille, et seulement si vous le demandez.
-- **Tout s'annule**, même après avoir fermé l'application, depuis **Historique**. Chaque déplacement est noté sur le disque avant d'avoir lieu : une coupure de courant en plein rangement reste annulable.
-- **Les noms trompeurs ne sont jamais déplacés d'office.** `facture.pdf.exe`, une extension repoussée par des espaces ou un caractère qui inverse le nom sont signalés.
-- **Les projets restent entiers.** Un dossier qui contient `.git`, `package.json`, `.sln`… n'est pas touché.
-- **Les dossiers système sont refusés** : Windows, Program Files, AppData, racine d'un disque.
-- **Les fichiers OneDrive « en ligne seulement » ne sont pas téléchargés** pour chercher des doublons.
+- **Nothing is overwritten.** If a name is taken, the file becomes `name (1).ext`.
+- **Nothing is erased for good.** Only identical copies can leave, to the Recycle Bin, and only when you ask.
+- **Every move can be undone** from **History**, even after closing the app. Each move is written to disk before it happens, so a power cut in the middle can still be undone.
+- **Misleading names are never moved by default.** `invoice.pdf.exe`, an extension pushed out of sight by spaces, or a character that reverses the name are all flagged.
+- **Projects stay whole.** A folder that contains `.git`, `package.json`, `.sln`… is left alone.
+- **System folders are refused**: Windows, Program Files, AppData, the root of a drive.
+- **OneDrive "online-only" files are not downloaded** to look for duplicates.
 
-Par défaut, seuls les fichiers placés directement dans le dossier sont rangés. Les sous-dossiers s'activent dans **Réglages**.
+By default, only files placed directly in the folder are tidied. You can include subfolders in **Settings**.
 
-## Langue
+## Language
 
-SHADOWSCAN s'ouvre en français si l'ordinateur est en français, sinon en anglais. Le bouton **EN** ou **FR**, en haut à droite, change de langue sans refaire l'analyse, et le choix est retenu. Pour suivre de nouveau l'ordinateur, passez par **Réglages**.
+SHADOWSCAN opens in French on a French computer, and in English on any other. The **FR** or **EN** button in the top right corner switches language without scanning again, and your choice is remembered. To follow the computer again, go to **Settings**.
 
-Les dossiers créés suivent la langue : « Factures » devient « Invoices ». Un dossier déjà créé dans l'autre langue est réutilisé, et les noms de fichiers français restent reconnus en anglais.
+New folders follow the language: "Factures" becomes "Invoices". A folder already created in the other language is reused, and French file names are still recognised in English.
 
-## Une scène légère
+## A light scene
 
-La scène est dessinée par la carte graphique, sans bibliothèque externe. Mesuré sur un Ryzen 3 7320U avec 27 puis 60 000 fichiers : 60 images par seconde, 2 à 4 % du processeur au repos, environ 500 Mo de mémoire pour toute l'application (800 Mo avec 60 000 fichiers), dont Windows récupère une partie quand il en manque. La scène ralentit quand une autre fenêtre est active et s'arrête après une minute sans mouvement.
+The scene is drawn by the graphics card, with no external library. Measured on a Ryzen 3 7320U with 27 and then 60,000 files: 60 frames per second, 2 to 4% of the processor at rest, about 500 MB of memory for the whole app (800 MB with 60,000 files), part of which Windows takes back when it runs short. The scene slows down when another window is active and stops after a minute without movement.
 
-Sans carte graphique utilisable, la liste prend la place et tout fonctionne. Si votre système demande moins d'animations, les objets changent de place sans bouger.
+Without a usable graphics card, the list takes over and everything still works. If your system asks for less animation, objects change place without moving.
 
-![La même vue en thème clair](docs/clair.png)
+![The same view in the light theme](docs/en/light.png)
 
-## Clavier et souris
+## Keyboard and mouse
 
-`/` filtrer, `↑` `↓` parcourir, `Maj` étendre la sélection, `Espace` cocher, `Entrée` changer la destination, `Suppr` mettre une copie à la Corbeille, `Ctrl+A` tout sélectionner, `F5` relancer l'analyse.
+`/` filter, `↑` `↓` browse, `Shift` extend the selection, `Space` tick, `Enter` change the destination, `Delete` move a copy to the Recycle Bin, `Ctrl+A` select all, `F5` scan again.
 
-À la souris, cliquez la destination d'un fichier dans la liste, puis un dossier au sol. Vous pouvez aussi écrire le nom d'un nouveau dossier.
+With the mouse, click a file's destination in the list, then a folder on the floor. You can also type the name of a new folder.
 
-## Rapports et journaux
+## Reports and logs
 
-**Exporter** écrit `inventory.csv`, `duplicates.csv`, `suspicious_files.csv`, `scan_errors.csv` et `summary.json`. Avec une interface, ils vont dans `Documents\SHADOWSCAN\reports`, et les journaux d'annulation dans le sous-dossier `journals`. Si l'application ne démarre pas, regardez `Documents\SHADOWSCAN\erreur.log`.
+**Export** writes `inventory.csv`, `duplicates.csv`, `suspicious_files.csv`, `scan_errors.csv` and `summary.json`. With an interface, they go to `Documents\SHADOWSCAN\reports`, and the undo logs to its `journals` subfolder. If the app doesn't start, look at `Documents\SHADOWSCAN\erreur.log`.
 
-## Développer
+## Develop
 
     python -X utf8 -m unittest discover -s tests
     ruff check .
 
-    main.py              ligne de commande et lancement des interfaces
-    shadowscan_app.py    point d'entrée du logiciel (.exe)
-    src/scanner.py       inventaire et empreintes SHA-256
-    src/analyzer.py      doublons et noms trompeurs
-    src/organizer.py     plan, IA locale, déplacements, journaux, annulation
-    src/trash.py         mise à la Corbeille des copies
-    src/reporter.py      rapports CSV et JSON
-    src/i18n.py          choix de la langue
-    src/lang_en.py       textes, mots et consignes en anglais
-    src/system.py        dossiers personnels, thème, mémoire, réglages
-    src/webapi.py        pont entre Python et la page
-    src/webui/           page : HTML, CSS, JavaScript, polices
-    src/webui/scene.js   la scène en trois dimensions (WebGL 2)
-    src/gui.py           ancienne interface (CustomTkinter)
+    main.py              command line, starts the interfaces
+    shadowscan_app.py    entry point of the program (.exe)
+    src/scanner.py       inventory and SHA-256 fingerprints
+    src/analyzer.py      duplicates and misleading names
+    src/organizer.py     plan, local AI, moves, logs, undo
+    src/trash.py         sends copies to the Recycle Bin
+    src/reporter.py      CSV and JSON reports
+    src/i18n.py          choice of language
+    src/lang_en.py       English texts, words and AI instructions
+    src/system.py        personal folders, theme, memory, settings
+    src/webapi.py        bridge between Python and the page
+    src/titlebar.py      title bar on Windows
+    src/webui/           the page: HTML, CSS, JavaScript, fonts
+    src/webui/scene.js   the three-dimensional scene (WebGL 2)
+    src/gui.py           old interface (CustomTkinter)
 
-Le texte français écrit dans le code sert de clé. Pour ajouter une langue, copiez `src/lang_en.py`, traduisez-le et inscrivez-le dans `LANGUAGES` de `src/i18n.py` : les tests signalent chaque texte oublié.
+The French text written in the code is the key. To add a language, copy `src/lang_en.py`, translate it and register it in `LANGUAGES` in `src/i18n.py`: the tests report every text you missed.
 
-Les polices [Atkinson Hyperlegible Next](src/webui/fonts/OFL.txt) et [Dela Gothic One](src/webui/fonts/OFL-dela-gothic.txt) sont distribuées sous licence SIL OFL 1.1. La première sert aux noms de fichiers parce qu'on n'y confond pas `l`, `I`, `1`, `0` et `O`, ce qui compte quand un nom de fichier cherche à tromper.
+The fonts [Atkinson Hyperlegible Next](src/webui/fonts/OFL.txt) and [Dela Gothic One](src/webui/fonts/OFL-dela-gothic.txt) are distributed under the SIL OFL 1.1 license. The first one is used for file names because it keeps `l`, `I`, `1`, `0` and `O` apart, which matters when a file name is trying to fool you.
