@@ -121,12 +121,16 @@ class SanitizeTests(unittest.TestCase):
         self.assertEqual(len(sanitize_folder("x" * 100).split("/")[0]), 40)
 
 
+# Un chemin absolu sur chaque système : « C:/… » serait relatif sous Linux, donc dans le dépôt de ce projet.
+HOMES = Path("C:/Users" if sys.platform.startswith("win") else "/home")
+
+
 class ProtectedTests(unittest.TestCase):
     def test_protected_roots(self):
         self.assertIsNotNone(is_protected_root(Path("/")))
         self.assertIsNotNone(is_protected_root(Path("C:/Windows")))
         self.assertIsNotNone(is_protected_root(Path("C:/Program Files")))
-        self.assertIsNone(is_protected_root(Path("C:/Users/dupont/Documents")))
+        self.assertIsNone(is_protected_root(HOMES / "dupont/Documents"))
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "chemins système Linux")
     def test_linux_system_roots(self):
@@ -228,7 +232,7 @@ class ApplyTests(unittest.TestCase):
             journal = json.loads(Path(result["journal"]).read_text(encoding="utf-8"))
             self.assertEqual(len(journal["moves"]), 1)
             self.assertEqual(journal["moves"][0]["to"],
-                             str(root / "Documents" / "a.txt"))
+                             str(root.resolve() / "Documents" / "a.txt"))
 
     def test_source_outside_root_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -696,7 +700,7 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(sanitize_folder("con.txt"), "con_.txt")
         self.assertEqual(sanitize_folder("Fact\u202eures"), "Factures")
         self.assertEqual(sanitize_folder("a" * 39 + " bcd"), "a" * 39)  # pas d'espace finale : Windows la supprime
-        self.assertIsNone(is_protected_root(Path("D:/Cours/Windows")))
+        self.assertIsNone(is_protected_root(HOMES / "dupont/Cours/Windows"))
 
 
 if __name__ == "__main__":
