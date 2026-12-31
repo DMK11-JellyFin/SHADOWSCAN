@@ -20,7 +20,9 @@ Chaque fichier est un objet posé au sol, et votre souris tient la lumière. [Vo
 
 ## Installer et lancer
 
-Python 3.10 ou plus récent, sous Windows ou Linux.
+**Le plus simple, sous Windows :** téléchargez `SHADOWSCAN.exe` depuis la [dernière version](https://github.com/DMK11-JellyFin/SHADOWSCAN/releases/latest) et double-cliquez dessus. Il n'y a rien à installer. Le programme n'est pas signé, SmartScreen peut donc afficher un avertissement : cliquez **Informations complémentaires**, puis **Exécuter quand même**.
+
+**Depuis le code source**, il faut Python 3.10 ou plus récent, sous Windows ou Linux.
 
 **Sous Windows :**
 
