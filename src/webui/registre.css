@@ -30,11 +30,11 @@ button:disabled{cursor:default}
 :focus-visible{outline:3px solid var(--pick);outline-offset:2px}
 .soft{color:var(--soft)}
 
-/* L'ombre d'un bloc : le noir près de l'objet, puis les trois couleurs qui s'écartent. */
-.cast,[data-state=ready] .hero,:is([data-state=empty],[data-state=scanning]) #headline{box-shadow:calc(var(--dx)*6px) calc(var(--dy)*6px) 0 var(--umbra),
-  calc((var(--dx) + var(--dy)*.35)*11px) calc((var(--dy) - var(--dx)*.35)*11px) 0 var(--s1),
-  calc((var(--dx) - var(--dy)*.35)*11px) calc((var(--dy) + var(--dx)*.35)*11px) 0 var(--s2),
-  calc(var(--dx)*15px) calc(var(--dy)*15px) 0 var(--s3)}
+/* L'ombre d'un bloc : le noir près de l'objet, puis les trois couleurs qui s'écartent. --k : hauteur du bloc. */
+.cast,[data-state=ready] .hero,:is([data-state=empty],[data-state=scanning]) :is(#headline,.top){--h:calc(var(--k,1)*1px);box-shadow:calc(var(--dx)*6*var(--h)) calc(var(--dy)*6*var(--h)) 0 var(--umbra),
+  calc((var(--dx) + var(--dy)*.35)*11*var(--h)) calc((var(--dy) - var(--dx)*.35)*11*var(--h)) 0 var(--s1),
+  calc((var(--dx) - var(--dy)*.35)*11*var(--h)) calc((var(--dy) + var(--dx)*.35)*11*var(--h)) 0 var(--s2),
+  calc(var(--dx)*15*var(--h)) calc(var(--dy)*15*var(--h)) 0 var(--s3)}
 button.cast{transition:translate .12s}
 button.cast:hover:not(:disabled){translate:calc(var(--dx)*-3px) calc(var(--dy)*-3px)}
 button.cast:active:not(:disabled){translate:calc(var(--dx)*5px) calc(var(--dy)*5px);box-shadow:0 0 0 var(--umbra)}
@@ -71,12 +71,59 @@ input::placeholder{color:var(--soft);opacity:1}
 .seg button:hover:not(:disabled):not([aria-pressed=true]){background:var(--raised)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--paper);font-weight:650}
 
+/* --- barre de titre --- */
+/* Sous Windows, la page la dessine elle-même : cette bande déplace la fenêtre, src/titlebar.py garde le vrai cadre. */
+.drag{position:fixed;inset:0 0 auto;height:46px;pointer-events:none}
+[data-titlebar] .drag{app-region:drag}
+[data-titlebar] :is(.top button,#face){app-region:no-drag}
+.top{position:fixed;z-index:3;top:0;right:0;width:var(--panel);height:46px;display:flex;padding:0 14px 0 11px}
+.top .btn{padding-block:0}
+[data-titlebar] .top{padding-right:0}
+#theme{margin-left:auto}
+.win{display:none}
+[data-titlebar] .win{display:flex}
+.win button{width:46px;display:grid;place-items:center}
+.win svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.5}
+.win button:hover{background:var(--ink);color:var(--paper)}
+.win [data-win=close]:hover{background:var(--alert)}
+[data-full] .win .grow,html:not([data-full]) .win .back{display:none}
+[data-asleep] .win svg{opacity:.55}
+
+/* L'onglet dépasse du dossier. Le bas est coupé : quand il se baisse, il passe derrière l'étiquette. */
+.tab{position:fixed;z-index:3;left:24px;top:12px;height:34px;pointer-events:none}
+[data-state=ready] .tab{clip-path:inset(-20px -24px 0)}
+.tab .cast{--k:.55;height:42px;display:flex;background:#21182f;color:#fff;transition:translate .35s cubic-bezier(.3,1.5,.5,1)}
+:is([data-state=empty],[data-state=scanning]) .tab .cast{height:40px;--k:.8}
+#face{height:38px;margin:-2px 0;width:48px;flex:none;pointer-events:auto;overflow:visible;fill:#fff;transition:scale .2s}
+:is([data-state=empty],[data-state=scanning]) #face{height:44px;width:56px}
+.sign{display:grid;grid-template-columns:0fr;transition:grid-template-columns .6s cubic-bezier(.2,.9,.3,1)}
+[data-state=ready] .sign{grid-template-columns:1fr}
+.sign span{--s1:#1d938c;--s2:#b53a69;overflow:hidden;font:400 15px/33px Titre,sans-serif;
+  text-shadow:calc(var(--dx)*1.5px) calc(var(--dy)*1.5px) 0 var(--s1),calc(var(--dx)*3px) calc(var(--dy)*3px) 0 var(--s2)}
+.sign span:after{content:"";padding-right:15px}
+/* Il regarde la lampe, donc la souris. */
+.gaze{translate:calc(var(--dx)*-9px) calc(var(--dy)*-9px)}
+.eye{transform-box:fill-box;transform-origin:center;transition:scale .09s}
+.joy{display:none;fill:none;stroke:#fff;stroke-width:9}
+.blink .eye,.blink .eyes i{scale:1 .08}
+[data-asleep]:not([data-state=scanning]) .eye{scale:1 .2;transition-duration:.4s}
+[data-asleep][data-state=ready] .tab .cast{translate:0 9px}
+[data-state=scanning] .gaze{animation:search 1.1s ease-in-out infinite alternate}
+@keyframes search{from{translate:-13px 2px}to{translate:13px 2px}}
+/* Un nom trompeur est sélectionné : il se méfie. */
+body:has(#card:not([hidden]) p.bad:not(#nd-err)) .eye{fill:var(--pick);scale:1 .62}
+/* La souris est sur « Fermer » : il se cache. */
+body:has([data-win=close]:hover) .eye{fill:#fff;scale:1 1.35}
+[data-state=ready] body:has([data-win=close]:hover) .tab .cast{translate:0 13px}
+[data-state=ready] body:has([data-win=close]:hover) .gaze{translate:5px -19px}
+[data-mood=joy] .eye{display:none}[data-mood=joy] .joy{display:block}
+[data-mood=joy] .cast{animation:hop .34s 3 cubic-bezier(.3,0,.6,1) alternate}
+@keyframes hop{50%{translate:0 -7px}}
+
 /* --- en-tête --- */
-.top{position:fixed;z-index:3;top:0;right:0;width:var(--panel);display:flex;align-items:center;gap:2px;padding:12px 16px 0 20px}
-.brand{font:400 15px/1 Titre,sans-serif;margin-right:auto}
 
 /* --- dossier analysé --- */
-.hero{position:fixed;z-index:2;left:24px;top:22px;max-width:calc(100vw - var(--panel) - 60px);background:var(--block);color:var(--on-block);padding:12px 18px 14px}
+.hero{position:fixed;z-index:2;left:24px;top:46px;max-width:calc(100vw - var(--panel) - 60px);background:var(--block);color:var(--on-block);padding:12px 18px 14px}
 .wordmark{display:none}
 .folder{display:flex;align-items:center;gap:6px 14px;margin:0 -9px 0 -4px}
 #place{display:flex;align-items:center;gap:10px;min-width:0;padding:2px 4px}
@@ -93,9 +140,8 @@ input::placeholder{color:var(--soft);opacity:1}
 .findings .bad{background:#21182f;color:#fff;border-color:#21182f}
 /* Deux yeux dans le noir : le nom trompeur est la seule chose qui vous regarde. */
 .eyes{display:inline-flex;gap:3px;margin-right:8px;vertical-align:1px}
-.eyes i{width:7px;height:7px;background:currentColor;border-radius:0 100% 0 100%;animation:blink 4.3s infinite}
+.eyes i{width:7px;height:7px;background:currentColor;border-radius:0 100% 0 100%;transition:scale .09s}
 .eyes i+i{border-radius:100% 0 100% 0}
-@keyframes blink{0%,94%,100%{scale:1 1}97%{scale:1 .1}}
 .bad{color:var(--alert)}.twin{color:var(--twin)}.plan{color:var(--plan)}
 
 /* --- l'étiquette, quand elle parle d'un fichier --- */
@@ -228,15 +274,14 @@ kbd{font:inherit;font-size:13px;border:1.5px solid var(--edge);padding:0 6px}
 #task:not([hidden])~.toast{bottom:206px}
 
 /* --- à vide et pendant l'analyse : la scène occupe toute la fenêtre --- */
-[data-state=empty] :is(.sheet,.views,.folder,#place-path,#export,.brand),[data-state=scanning] :is(.sheet,.views,.folder,#place-path,.brand,#scan,#export,#history),
+[data-state=empty] :is(.sheet,.views,.folder,#place-path,#export),[data-state=scanning] :is(.sheet,.views,.folder,#place-path,#scan,#export,#history),
 [data-state=scanning] :is(.places,.promise),[data-state=ready] :is(.places,.promise){display:none}
 :is([data-state=empty],[data-state=scanning]) .hero{top:auto;bottom:30px;right:30px;max-width:none;background:none;padding:0}
 :is([data-state=empty],[data-state=scanning]) #headline{display:inline-block;background:var(--ink);color:var(--paper);font:400 clamp(24px,2.9vw,36px)/1.2 Titre,sans-serif;padding:9px 18px 13px}
 [data-state=scanning] .hero{bottom:106px}
 [data-state=scanning] .task{bottom:30px;width:min(640px,calc(100vw - 60px))}
-:is([data-state=empty],[data-state=scanning]) .top{width:auto;gap:8px;padding:20px 24px}
-:is([data-state=empty],[data-state=scanning]) .top .btn{background:var(--block);color:var(--on-block)}
-:is([data-state=empty],[data-state=scanning]) .top .btn:hover{text-decoration:underline;text-underline-offset:3px}
+:is([data-state=empty],[data-state=scanning]) .top{width:auto;background:var(--block);color:var(--on-block)}
+:is([data-state=empty],[data-state=scanning]) .top .btn:hover{background:none;text-decoration:underline;text-underline-offset:3px}
 [data-state=empty] .places{display:flex;flex-wrap:wrap;gap:22px;margin:24px 0 28px}
 .places button{text-align:left;background:var(--block);color:var(--on-block);padding:12px 15px 13px;min-width:112px}
 .places b{display:block;font:400 16px/1.3 Titre,sans-serif;white-space:nowrap}
@@ -249,8 +294,8 @@ kbd{font:inherit;font-size:13px;border:1.5px solid var(--edge);padding:0 6px}
 [data-flat] body{--panel:56vw}
 [data-flat][data-state=empty] .wordmark{display:block;color:var(--ink);font:400 clamp(56px,13vw,170px)/.98 Titre,sans-serif;margin-bottom:4vh}
 
-@media(max-width:1000px){.brand{display:none}.top{justify-content:flex-end}.views button{padding:8px 11px 10px;font-size:14px}.folder .btn.quiet{display:none}#place b{font-size:21px}}
-@media(max-height:680px){.sheet{padding-top:50px}.top{padding-top:8px}.foot{padding:9px 20px 22px}.foot p{margin-bottom:7px}.foot #where{margin-bottom:9px}#apply{padding:9px 14px 11px}.hero{top:16px;padding:8px 14px 10px}
+@media(max-width:1000px){.top .btn{font-size:14px;padding:0 7px}.win button{width:36px}.views button{padding:8px 11px 10px;font-size:14px}.folder .btn.quiet{display:none}#place b{font-size:21px}}
+@media(max-height:680px){.sheet{padding-top:48px}.top,.drag{height:42px}.foot{padding:9px 20px 22px}.foot p{margin-bottom:7px}.foot #where{margin-bottom:9px}#apply{padding:9px 14px 11px}.hero{top:42px;padding:8px 14px 10px}.tab{top:8px}
   [data-state=empty] .places{gap:18px;margin:18px 0 20px}.places button{padding:7px 12px 8px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media(forced-colors:active){.box[aria-checked=true],.seg button[aria-pressed=true],.views button[aria-pressed=true]{forced-color-adjust:none}}

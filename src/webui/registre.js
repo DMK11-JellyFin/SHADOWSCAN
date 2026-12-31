@@ -117,10 +117,11 @@ const stage=(()=>{
   scene.onlabels=(list,calm)=>{$('#labels').classList.toggle('calm',!!calm);$('#labels').innerHTML=list.filter(l=>l.w>=38).map(l=>
     `<button type="button" tabindex="-1" data-group="${esc(l.key)}" style="left:${l.x.toFixed(1)}px;top:${l.y.toFixed(1)}px;max-width:${l.w.toFixed(0)}px" title="${esc(inRoot(l.key))}, ${pl(l.n,'fichier')}"><b>${place(l.key)}</b> ${n0(l.n)}</button>`).join('');if(picking)offer()};
   // Les blocs de l'interface sont éclairés par la même lampe : leur ombre s'éloigne d'elle.
-  scene.onlight=(x,y)=>{for(const el of document.querySelectorAll('.cast,.hero,#headline')){
+  scene.onlight=(x,y)=>{for(const el of document.querySelectorAll('.cast,.hero,#headline,.top')){
     const b=el.getBoundingClientRect();if(!b.width)continue;
     const dx=b.left+b.width/2-x,dy=b.top+b.height/2-y,d=Math.hypot(dx,dy)||1,k=Math.min(1,.35+d/700);
     el.style.setProperty('--dx',(dx/d*k).toFixed(2));el.style.setProperty('--dy',(dy/d*k).toFixed(2))}};
+  if(!scene.ok&&!calm.matches)addEventListener('pointermove',e=>scene.onlight(e.clientX,e.clientY)); // sans scène, la lampe est la souris
 
   canvas.addEventListener('pointermove',e=>{
     const it=root.dataset.state==='ready'?scene.pick(e.clientX,e.clientY):null;
@@ -151,6 +152,31 @@ const stage=(()=>{
       if(upto>done){const now=new Set(moving.slice(done,upto));scene.hop(i=>now.has(i));scene.spin(3)}done=upto},
   };
 })();
+
+// ---------- barre de titre ----------
+// L'onglet réagit à ce qui se passe ; le reste de ses humeurs suit l'état de la page (registre.css).
+const tab=(()=>{
+  const el=$('#tab');let timer;
+  function joy(ms=1500){clearTimeout(timer);el.dataset.mood='joy';timer=setTimeout(()=>{delete el.dataset.mood},ms)}
+  // Un clignement de temps en temps, sans animation permanente : au repos, rien n'est redessiné.
+  (function blink(){setTimeout(()=>{
+    if(!document.hidden&&!calm.matches){root.classList.add('blink');setTimeout(()=>root.classList.remove('blink'),130)}blink()},2200+Math.random()*4200)})();
+  $('#face').onclick=()=>joy(900);
+  return {joy};
+})();
+// Fenêtre inactive : il dort. Sous Windows, src/titlebar.py le signale ; ailleurs, la page le voit seule.
+window.__active=on=>root.toggleAttribute('data-asleep',!on);
+addEventListener('focus',()=>__active(true));addEventListener('blur',()=>{if(!settings.titlebar)__active(false)});
+function fullSize(){
+  const on=Math.abs(innerWidth-screen.availWidth)<4&&Math.abs(innerHeight-screen.availHeight)<4,b=$('[data-win=maximize]');
+  root.toggleAttribute('data-full',on);b.title=on?'Rétablir':'Agrandir';b.setAttribute('aria-label',b.title);
+}
+const windowCommand=name=>api()&&api().window_command(name==='maximize'&&'full'in root.dataset?'restore':name);
+document.querySelectorAll('[data-win]').forEach(b=>b.onclick=()=>windowCommand(b.dataset.win));
+// Un dialogue ouvert rend la page inerte ; les boutons de la fenêtre, eux, doivent toujours répondre.
+$('#dialog').addEventListener('pointerup',e=>{if(e.target!==$('#dialog'))return;
+  for(const b of document.querySelectorAll('[data-win]')){const r=b.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom)windowCommand(b.dataset.win)}});
+addEventListener('resize',fullSize);fullSize();
 
 // ---------- filtre ----------
 let litCache=null;
@@ -535,7 +561,7 @@ window.__applyDone=p=>{
   const n=p.changed.length;
   if(n)lastUndo={file:p.file,text:`${pl(n,'fichier déplacé','fichiers déplacés')}${p.cancelled?', puis arrêté':''}.`};
   view='now';picked=new Set();cursor=-1;refresh();stage.update();$('#list').focus({preventScroll:true});
-  say(pl(n,'fichier déplacé','fichiers déplacés'));
+  say(pl(n,'fichier déplacé','fichiers déplacés'));if(n)tab.joy();
   if(p.skipped.length)dialog('Certains fichiers sont restés en place',failList(p.skipped,'déplacé','déplacés'),[['Fermer']]);
 };
 async function undo(file){
@@ -695,6 +721,7 @@ let started=false;
 async function boot(){
   if(started||!api()||!api().initial)return;started=true;
   settings=await api().initial();prefs=settings.prefs;system=settings.system;model=settings.model||'';
+  if(!settings.titlebar)delete root.dataset.titlebar;
   applyTheme();toEmpty();
   if(settings.autoscan)startScan();
   if(settings.source==='llm'){const r=await api().models();models=r.models;memory=r.memory||0;

@@ -314,7 +314,7 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();g=null});
   canvas.addEventListener('webglcontextrestored',()=>{build();resize();wake()});
   addEventListener('pointermove',e=>{
-    if(mode==='files'&&e.target!==canvas)return; // au-dessus du panneau, c'est la ligne survolée qui guide la lampe
+    if(!cam||mode==='files'&&e.target!==canvas)return; // au-dessus du panneau, c'est la ligne survolée qui guide la lampe
     light.to=ground(e.clientX,e.clientY);light.free=true;touched=clock;wake()});
 
   let again=()=>{};

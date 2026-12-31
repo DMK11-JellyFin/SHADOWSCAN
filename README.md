@@ -6,7 +6,7 @@ Tout se passe sur votre ordinateur. Rien n'est supprimé, rien n'est écrasé, r
 
 ![L'accueil : le titre en volume, et une créature qui sort de son ombre](docs/accueil.png)
 
-Chaque fichier est un objet posé au sol, et votre souris tient la lumière. [Voir le film](docs/film.mp4) (25 secondes).
+Chaque fichier est un objet posé au sol, et votre souris tient la lumière. [Voir le film](docs/film.mp4) (28 secondes).
 
 ![Le rangement proposé : chaque dossier en rangs, le nom trompeur trahi par son ombre](docs/principal.png)
 
@@ -14,6 +14,7 @@ Chaque fichier est un objet posé au sol, et votre souris tient la lumière. [Vo
 - Ce qui traîne à la racine est en **tas**. Ce qui est dans un dossier est en **rangs**. Quand la proposition arrive, le désordre se range sous vos yeux, mais rien n'a encore bougé sur le disque.
 - Une **copie** flotte, sans ombre.
 - Un **nom trompeur** a l'air d'un fichier ordinaire. Son ombre dit la vérité.
+- L'**onglet** en haut à gauche a des yeux. Il suit la lumière, cherche pendant l'analyse, se méfie d'un nom trompeur et dort quand vous changez de fenêtre.
 
 ## Installer et lancer
 

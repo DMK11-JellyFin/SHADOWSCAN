@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from src import __version__, organizer
+from src import __version__, organizer, titlebar
 from src.analyzer import DECEPTIVE_REASONS, analyze_files, deceptive_kind
 from src.reporter import write_reports
 from src.scanner import scan_directory
@@ -63,6 +63,7 @@ class RegistreApi:
         self._use_libraries = bool(libraries)
         self._libraries: dict[str, Path] = {}  # dossiers personnels utilisables depuis le dossier analysé
         self._window = None
+        self._hwnd = 0  # fenêtre dont la page dessine la barre de titre
         self._root: Path | None = None
         self._dirs: dict[str, str] = {}  # dossier absolu -> chemin affiché, relatif au dossier analysé
         self._records: list[dict] = []
@@ -108,9 +109,15 @@ class RegistreApi:
     def initial(self):
         return {"folder": self._folder, "output": self._output, "hash": self._calculate_hash,
                 "url": self._url, "recursive": self._recursive, "model": self._model, "source": self._source,
-                "useLibraries": self._use_libraries,
+                "useLibraries": self._use_libraries, "titlebar": bool(self._hwnd),
                 "autoscan": self._autoscan, "version": __version__, "places": known_folders(),
                 "prefs": load_prefs(), "system": detect_system()}
+
+    def window_command(self, name):
+        """Boutons de la barre de titre dessinée par la page."""
+        if self._hwnd and name in titlebar.COMMANDS:
+            # Un instant plus tard : la page doit recevoir la réponse avant que la fenêtre ne se ferme.
+            threading.Timer(0.03, titlebar.command, (self._hwnd, name)).start()
 
     def set_prefs(self, theme=None, system_accent=None):
         prefs = load_prefs()
@@ -436,7 +443,7 @@ class RegistreApi:
 
 
 # ---------- Page et fenêtre ----------
-def load_page() -> str:
+def load_page(own_titlebar=False) -> str:
     """Assemble registre.html, son CSS, son JS et ses polices en une seule page autonome.
 
     Une page d'un bloc évite tout serveur local. Le script porte un jeton à usage unique
@@ -450,7 +457,10 @@ def load_page() -> str:
         return f"url(data:font/woff2;base64,{data})"
 
     css = re.sub(r"url\((fonts/[\w.-]+)\)", font, read("registre.css"))
-    return (read("registre.html").replace("/*CSS*/", css)
+    page = read("registre.html")
+    if own_titlebar:
+        page = page.replace('data-state="empty"', 'data-state="empty" data-titlebar', 1)
+    return (page.replace("/*CSS*/", css)
             .replace("/*SCENE*/", read("scene.js")).replace("/*JS*/", read("registre.js"))
             .replace("{{nonce}}", secrets.token_urlsafe(16)))
 
@@ -481,8 +491,14 @@ def launch_web(folder=None, output=None, calculate_hash=None, autoscan=False):
                       libraries=saved.get("libraries", False))
     prefs = load_prefs()
     theme = prefs["theme"] if prefs["theme"] != "auto" else detect_system()["theme"]
-    window = webview.create_window("SHADOWSCAN", html=load_page(), js_api=api, width=1280, height=820,
+    window = webview.create_window("SHADOWSCAN", html=load_page(titlebar.SUPPORTED), js_api=api, width=1280, height=820,
                                    min_size=(900, 600), background_color="#efedf2" if theme == "light" else "#1c2442")
     api._window = window
-    webview.start()
+    if titlebar.SUPPORTED:
+        def before_show():
+            api._hwnd = titlebar.install(window)
+
+        window.events.before_show += before_show
+    icon = WEBUI.parent.parent / "assets" / "shadowscan.ico"
+    webview.start(icon=str(icon) if icon.is_file() else None)
     return 0
