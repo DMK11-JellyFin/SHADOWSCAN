@@ -24,8 +24,8 @@ layout(location=2) in vec4 iA;layout(location=3) in vec4 iB;layout(location=4) i
 vec3 world(out vec3 n){float c=cos(iA.w),s=sin(iA.w),d=distance(iA.xy,uNear.xy);mat2 r=mat2(c,s,-s,c);
   vec3 v=aPos*vec3(iB.xy,iB.z*(1.+uNear.z*exp(-d*d/uNear.w)));n=vec3(r*aNor.xy,aNor.z);return vec3(r*v.xy,v.z)+iA.xyz;}`;
   const LIGHT=`
-uniform vec3 uL[3],uC[3],uAmb,uFar,uFall;
-vec3 fall(vec3 l,vec3 p){vec3 d=l-p;return 1./(1.+dot(d.xy,d.xy)/(uFall*uFall));}
+uniform vec3 uL[3],uC[3],uAmb,uFar,uFall;uniform float uNight;
+vec3 fall(vec3 l,vec3 p){vec3 d=l-p,f=1./(1.+dot(d.xy,d.xy)/(uFall*uFall));return mix(f,f*f*1.3,uNight);}
 vec3 far(vec3 p){vec2 d=(uL[0].xy+uL[1].xy+uL[2].xy)/3.-p.xy;return uAmb+uFar*(1.-1./(1.+dot(d,d)/140.));}
 vec3 tone(vec3 c){c=c/(1.+max(max(c.r,max(c.g,c.b))-.86,0.));return pow(clamp(c,0.,1.),vec3(1./2.2));}
 float grain(vec2 p){return fract(sin(dot(floor(p),vec2(12.9898,78.233)))*43758.5453);}`;
@@ -58,10 +58,10 @@ void main(){vec2 away=iA.xy-uLamp.xy;float d=max(length(away),.001),v=aPos.y,t=u
   float u=aPos.x+sin(t*1.7+v*1.9)*.07*v+aPos.z*sin(t*2.6)*.16;v+=aPos.z*sin(t*2.6+1.)*.22;
   if(uBlink>=0.)v=2.1+(v-2.1)*uBlink;
   float len=v*clamp(d/3.4,.55,1.5)*iB.x,wide=u*iB.x*(1.+v*.13);
-  gl_Position=proj(vec3(iA.xy+away*len+vec2(-away.y,away.x)*wide,0.));}`,OUT+`uniform float uBlink;void main(){o=vec4(uBlink>=0.?0.:1.);}`);
+  gl_Position=proj(vec3(iA.xy+away*len+vec2(-away.y,away.x)*wide,0.));}`,OUT+`uniform float uBlink;uniform vec4 uGlow;void main(){o=uBlink>=0.?uGlow:vec4(1.);}`);
   const floorP=()=>program(`#version 300 es
 void main(){vec2 p=vec2(gl_VertexID%2,gl_VertexID/2)*4.-1.;gl_Position=vec4(p,1.,1.);}`,HEAD.replace('#version 300 es\n','#version 300 es\n')+`out vec4 o;`+LIGHT+`
-uniform sampler2D uS[3];uniform vec2 uSize;uniform vec3 uFloor;uniform float uDark;
+uniform sampler2D uS[3];uniform vec2 uSize;uniform vec3 uFloor;
 float shade(sampler2D s,vec2 uv,vec2 px){vec4 t=texture(s,uv)*2.+texture(s,uv+px)+texture(s,uv-px)+texture(s,uv+px*vec2(-1.,1.))+texture(s,uv+px*vec2(1.,-1.));return dot(t,vec4(1./24.));}
 void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
   vec3 d=vec3((n.x-uProj.z)/uProj.x,0.,0.);float y=(n.y-uProj.w)/uProj.y;d.y=y*uTilt.y+uTilt.x;d.z=y*uTilt.x-uTilt.y;
@@ -264,13 +264,15 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
   let busy=0,told=[-99,0],time=0,clock=0,touched=-9,last=0,busyUntil=0,raf=0,slow=0;
   function camera(u){gl.uniform3fv(u.uEye,cam.eye);gl.uniform2f(u.uTilt,cam.ct,cam.st);gl.uniform4f(u.uProj,cam.kx,cam.ky,cam.ox,cam.oy);
     gl.uniform1f(u.uTime,clock);gl.uniform4f(u.uNear,light.at[0],light.at[1],mode==='files'?.18:.5,mode==='files'?3:4)}
-  function lit(u,L){gl.uniform3fv(u.uL,L.flat());gl.uniform3fv(u.uC,look.C.flat());gl.uniform3fv(u.uAmb,look.amb);gl.uniform3fv(u.uFar,look.far);gl.uniform3fv(u.uFall,look.fall)}
+  function lit(u,L){const wide=look.night&&mode==='files'; // la nuit, devant les fichiers, la lampe porte plus loin
+    gl.uniform3fv(u.uL,L.flat());gl.uniform3fv(u.uC,look.C.flat().map(c=>wide?c*1.35:c));gl.uniform3fv(u.uAmb,look.amb);gl.uniform3fv(u.uFar,look.far);gl.uniform3fv(u.uFall,wide?look.fall.map(f=>f*1.45):look.fall);gl.uniform1f(u.uNight,look.night)}
   function draw(){
     const L=lamps();
     gl.bindBuffer(gl.ARRAY_BUFFER,g.tiles);gl.bufferSubData(gl.ARRAY_BUFFER,0,data,0,count*FLOATS);
     if(liarCount){gl.bindBuffer(gl.ARRAY_BUFFER,g.liars);gl.bufferSubData(gl.ARRAY_BUFFER,0,liars,0,liarCount*FLOATS)}
     gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.viewport(0,0,canvas.width>>1,canvas.height>>1);gl.clearColor(0,0,0,0);
     const mid=[light.at[0],light.at[1],LAMP_Z];
+    const watch=()=>{const b=clock%4.3;gl.uniform3fv(g.beast.u.uLamp,mid);gl.uniform1f(g.beast.u.uBlink,b<.16?Math.abs(b-.08)/.08:1);gl.bindVertexArray(g.eyesV)};
     for(let i=0;i<3;i++){
       gl.bindFramebuffer(gl.FRAMEBUFFER,g.shades[i].f);gl.colorMask(true,true,true,true);gl.clear(gl.COLOR_BUFFER_BIT);
       gl.useProgram(g.shade.p);camera(g.shade.u);gl.bindVertexArray(g.tileV);
@@ -279,12 +281,13 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
       gl.colorMask(true,true,true,true);
       if(liarCount){gl.useProgram(g.beast.p);camera(g.beast.u);gl.uniform3fv(g.beast.u.uLamp,mid);
         gl.uniform1f(g.beast.u.uBlink,-1);gl.bindVertexArray(g.beastV);gl.drawArraysInstanced(gl.TRIANGLES,0,beast.length/3,liarCount);
-        const b=clock%4.3;gl.uniform1f(g.beast.u.uBlink,b<.16?Math.abs(b-.08)/.08:1);gl.bindVertexArray(g.eyesV);gl.drawArraysInstanced(gl.TRIANGLES,0,eyes.length/3,liarCount)}
+        watch();gl.uniform4f(g.beast.u.uGlow,0,0,0,0);gl.drawArraysInstanced(gl.TRIANGLES,0,eyes.length/3,liarCount)}
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(g.floor.p);camera(g.floor.u);lit(g.floor.u,L);gl.uniform2f(g.floor.u.uSize,canvas.width,canvas.height);gl.uniform3fv(g.floor.u.uFloor,look.floor);
     for(let i=0;i<3;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,g.shades[i].t)}gl.uniform1iv(g.floor.u.uS,[0,1,2]);
     gl.bindVertexArray(g.empty);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    if(look.night&&liarCount){gl.useProgram(g.beast.p);camera(g.beast.u);watch();gl.uniform4f(g.beast.u.uGlow,1,.38,.6,1);gl.drawArraysInstanced(gl.TRIANGLES,0,eyes.length/3,liarCount)} // ses yeux luisent dans le noir
     gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(g.tile.p);camera(g.tile.u);lit(g.tile.u,L);gl.bindVertexArray(g.tileV);gl.drawArraysInstanced(gl.TRIANGLES,0,30,count);
     const [x,y]=screen(light.at[0],light.at[1],2);if(Math.abs(x-told[0])+Math.abs(y-told[1])>4){told=[x,y];api.onlight(x,y)}
@@ -348,9 +351,9 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
     spin(k=5){light.extra=still.matches?0:k;wake()},
     theme(dark){
       const C=[[.95,.13,.27],[.02,.36,.68],[.08,.5,.05]];
-      // Le jour, une salle blanche où les couleurs restent pures. La nuit, la lampe est la seule lumière.
-      look=dark?{amb:[.006,.009,.026],far:[.002,.005,.02],floor:[.9,.92,.95],fall:[6.6,7.2,9.6],C}
-        :{amb:[.045,.02,.1],far:[.17,.165,.18],floor:[.94,.94,.945],fall:[22,21,21],C};wake()},
+      // Le jour, une salle blanche où les couleurs restent pures. La nuit, la lampe est la seule lumière et s'éteint vite.
+      look=dark?{night:1,amb:[.032,.02,.066],far:[0,0,0],floor:[.36,.27,.48],fall:[4.3,4.7,5.8],C}
+        :{night:0,amb:[.045,.02,.1],far:[.17,.165,.18],floor:[.94,.94,.945],fall:[22,21,21],C};wake()},
     inset(v){if(Object.keys(v).every(k=>Math.abs(inset[k]-v[k])<2))return;inset={...inset,...v};resize();again(true)},
     // 0 : rien d'autre à faire. 1 : ralentit au repos. 2 : presque à l'arrêt.
     yield(level){busy=level},

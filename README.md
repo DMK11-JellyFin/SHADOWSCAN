@@ -70,7 +70,7 @@ Par défaut, seuls les fichiers placés directement dans le dossier sont rangés
 
 ## Une scène légère
 
-La scène est dessinée par la carte graphique, sans bibliothèque externe. Mesuré sur un Ryzen 3 7320U avec 27 puis 60 000 fichiers : 60 images par seconde, 2 à 4 % du processeur au repos, 290 à 380 Mo pour toute l'application. Elle ralentit quand une autre fenêtre est active et s'arrête après une minute sans mouvement.
+La scène est dessinée par la carte graphique, sans bibliothèque externe. Mesuré sur un Ryzen 3 7320U avec 27 puis 60 000 fichiers : 60 images par seconde, 2 à 4 % du processeur au repos, environ 500 Mo de mémoire pour toute l'application (800 Mo avec 60 000 fichiers), dont Windows récupère une partie quand il en manque. La scène ralentit quand une autre fenêtre est active et s'arrête après une minute sans mouvement.
 
 Sans carte graphique utilisable, la liste prend la place et tout fonctionne. Si votre système demande moins d'animations, les objets changent de place sans bouger.
 

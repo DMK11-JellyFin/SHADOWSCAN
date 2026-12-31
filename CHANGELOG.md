@@ -13,6 +13,8 @@
   destination, on clique un dossier au sol ou on écrit son nom.
 - Sous Windows, la barre de titre est dessinée par l'application : le nom est l'onglet du dossier, et il réagit à ce qui
   se passe. Déplacement, ancrage, redimensionnement et menu système restent ceux de Windows.
+- Le thème sombre éteint la pièce : le sol est presque noir et la souris porte la seule lumière. Chaque couleur y a un
+  sens, orange pour ce qui va bouger, turquoise pour les copies, rose pour les pièges.
 - La liste n'est plus limitée à 3 000 lignes : essayée avec 60 000 fichiers.
 - Historique de tous les rangements, annulables même après avoir fermé l'application.
 - L'IA et les déplacements peuvent être arrêtés en cours de route.

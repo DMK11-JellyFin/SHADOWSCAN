@@ -492,7 +492,7 @@ def launch_web(folder=None, output=None, calculate_hash=None, autoscan=False):
     prefs = load_prefs()
     theme = prefs["theme"] if prefs["theme"] != "auto" else detect_system()["theme"]
     window = webview.create_window("SHADOWSCAN", html=load_page(titlebar.SUPPORTED), js_api=api, width=1280, height=820,
-                                   min_size=(900, 600), background_color="#efedf2" if theme == "light" else "#1c2442")
+                                   min_size=(900, 600), background_color="#efedf2" if theme == "light" else "#120b1c")
     api._window = window
     if titlebar.SUPPORTED:
         def before_show():
