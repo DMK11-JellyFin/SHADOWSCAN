@@ -36,7 +36,7 @@ speak(root.lang);
 let files=[],errors=[],byId=new Map(),hashes={},rootPath='',folders=[],refused='',
     view='now',sort={key:'name',down:false},cat='',only='',
     picked=new Set(),cursor=-1,anchor=-1,lines=[],
-    fresh=false,planSource='rules',model='',models=[],memory=0,libraries={},busy='',lastUndo='',
+    fresh=false,planSource='rules',model='',models=[],memory=0,libraries={},bases={},piles=[],heaps=new Map(),busy='',lastUndo='',
     settings={folder:'',output:'',hash:true,url:'',recursive:false,places:[]},
     prefs={theme:'auto',system_accent:false,language:'auto'},system={theme:null,accent:null,desk:null};
 
@@ -73,10 +73,18 @@ const inRoot=d=>!d?T('À la racine'):d[0]===':'?T('Votre dossier {d}',{d:own(d)}
 // Version courte, là où la place manque : une maison à la place de « Votre dossier ».
 const HOME='<svg class="home" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M1.5 8 8 2l6.5 6M3.5 7v7h9V7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 const place=d=>d&&d[0]===':'?HOME+esc(own(d)):esc(inRoot(d));
+// « Mes dossiers » se nomment comme on les a appelés : « Réseaux », pas « Documents/Licence 2/Réseaux ».
+const setPiles=(list,at)=>{piles=(list||[]).slice().sort((a,b)=>b.length-a.length);heaps.clear();bases=at||{}};
+const nick=(d,home=HOME)=>{if(!piles.includes(d))return place(d);
+  const parts=(d[0]===':'?own(d):d).split('/'),name=parts[parts.length-1],twin=piles.some(o=>o!==d&&o.endsWith('/'+name)); // deux « Réseaux » : on dit l'année
+  return (d[0]===':'?home:'')+esc(twin?parts.slice(-2).join('/'):name)};
+// Le tas où un dossier est posé au sol : le plus précis de « Mes dossiers », sinon son premier niveau.
+const heapOf=d=>{if(!d)return '';let h=heaps.get(d);
+  if(h===undefined)heaps.set(d,h=piles.find(p=>d===p||d.startsWith(p+'/'))||d.split('/')[0]);return h};
 
 // ---------- dialogues ----------
-function dialog(title,body,actions,{onOpen,onCancel,careful}={}){
-  const d=$('#dialog'),back=document.activeElement;
+function dialog(title,body,actions,{onOpen,onCancel,careful,wide}={}){
+  const d=$('#dialog'),back=document.activeElement;d.classList.toggle('wide',!!wide);
   d.innerHTML=`<h2 id="dlg-t">${esc(title)}</h2><div class="body">${body}</div><div class="acts"></div>`;
   d.setAttribute('aria-labelledby','dlg-t');
   const close=()=>{d.close()};
@@ -103,7 +111,6 @@ const failList=(items,text)=>`<p>${text}</p><table class="tableau">`+
 const stage=(()=>{
   const canvas=$('#scene'),tip=$('#tip'),MOST=1200;
   let items=[],of=new Map(),shown='',hover=null,fed=0,done=0;
-  const topOf=d=>d?d.split('/')[0]:'';
   if(!scene.ok)root.dataset.flat='1';
 
   // Au-delà de MOST objets, un objet représente plusieurs fichiers de même trajet. Un nom trompeur reste toujours seul.
@@ -111,9 +118,9 @@ const stage=(()=>{
     const pool=view==='dup'?files.filter(f=>f.dup):files,ratio=Math.max(1,Math.ceil(pool.length/MOST)),open=new Map();
     items=[];of=new Map();
     for(const f of pool){
-      const to=placeOf(f),kind=f.bad?'b':f.dup&&!f.keep?'d':'',key=`${topOf(f.dir)}|${to}|${kind}|${view==='dup'?f.dup:f.cat}`;
+      const to=placeOf(f),kind=f.bad?'b':f.dup&&!f.keep?'d':'',key=`${heapOf(f.dir)}|${to}|${kind}|${view==='dup'?f.dup:f.cat}`;
       let it=ratio>1&&!f.bad?open.get(key):null;
-      if(!it||it.n>=ratio){it={id:f.id,first:f,n:0,size:0,cat:f.cat,src:topOf(f.dir),to:topOf(to),moves:goes(f),kind,dup:f.dup,ids:[]};open.set(key,it);items.push(it)}
+      if(!it||it.n>=ratio){it={id:f.id,first:f,n:0,size:0,cat:f.cat,src:heapOf(f.dir),to:heapOf(to),moves:goes(f),kind,dup:f.dup,ids:[]};open.set(key,it);items.push(it)}
       it.n++;it.size+=f.size;it.ids.push(f.id);of.set(f.id,it.id);
     }
     for(const it of items)it.size/=it.n;
@@ -140,7 +147,7 @@ const stage=(()=>{
     else scene.inset({left:20,right:20,top:58,bottom:innerHeight-Math.min(at.top,innerHeight-90)+16});
   }
   scene.onlabels=(list,calm)=>{$('#labels').classList.toggle('calm',!!calm);$('#labels').innerHTML=list.filter(l=>l.w>=38).map(l=>
-    `<button type="button" tabindex="-1" data-group="${esc(l.key)}" style="left:${l.x.toFixed(1)}px;top:${l.y.toFixed(1)}px;max-width:${l.w.toFixed(0)}px" title="${esc(inRoot(l.key))}, ${pl(l.n,'fichier')}"><b>${place(l.key)}</b> ${n0(l.n)}</button>`).join('');if(picking)offer()};
+    `<button type="button" tabindex="-1" data-group="${esc(l.key)}" style="left:${l.x.toFixed(1)}px;top:${l.y.toFixed(1)}px;max-width:${l.w.toFixed(0)}px" title="${esc(inRoot(l.key))}, ${pl(l.n,'fichier')}"><b>${nick(l.key,'')}</b> ${n0(l.n)}</button>`).join('');if(picking)offer()};
   // Les blocs de l'interface sont éclairés par la même lampe : leur ombre s'éloigne d'elle.
   scene.onlight=(x,y)=>{for(const el of document.querySelectorAll('.cast,.hero,#headline,.top')){
     const b=el.getBoundingClientRect();if(!b.width)continue;
@@ -267,12 +274,18 @@ function buildLines(){
     const keys=[...groups.keys()].sort((a,b)=>!a?-1:!b?1:collator.compare(a,b));
     for(const k of keys){const g=groups.get(k);if(sort.down)g.reverse();
       const fresh=view==='after'&&k&&!folders.includes(k)&&g.some(goes)?NEW():'';
-      lines.push({group:g,key:k,html:`<b>${esc(inRoot(k))}</b> <span class="soft">${pl(g.length,'fichier')}, ${sz(sum(g))}</span>${fresh}`});
+      const [name,up]=heading(k);
+      lines.push({group:g,key:k,html:`<b title="${esc(inRoot(k))}">${name}</b> <span class="soft">${pl(g.length,'fichier')}, ${sz(sum(g))}${up}</span>${fresh}`});
       for(const f of g)lines.push({f})}
   }
   // Le repère du clavier suit son fichier ; un fichier qui n'est plus affiché n'est plus sélectionné.
   const at=same?lines.findIndex(same):-1;cursor=at>=0?at:Math.min(cursor,lines.length-1);
   if(picked.size){const here=new Set();for(const l of lines)if(l.f&&picked.has(l.f.id))here.add(l.f.id);picked=here}
+}
+// Dans un dossier personnel, le nom du dossier d'abord ; où il se trouve, ensuite.
+function heading(d){
+  const deep=d[0]===':'?own(d):piles.includes(d)?d:'',cut=deep.lastIndexOf('/');
+  return cut<0?[esc(inRoot(d)),'']:[(d[0]===':'?HOME:'')+esc(deep.slice(cut+1)),', '+T('dans {d}',{d:esc(deep.slice(0,cut))})];
 }
 const NEW=()=>` <span class="plan">${T('nouveau dossier')}</span>`;
 const tri=g=>{const can=g.filter(f=>movable(f)&&f.dest&&f.dest!==f.dir);if(!can.length)return null;const on=can.filter(f=>f.on).length;return on===0?'false':on===can.length?'true':'mixed'};
@@ -290,7 +303,7 @@ function destHtml(f){
   if(f.moved&&(!f.dest||f.dest===f.dir))return `<span class="done">${T('déplacé')}</span>`;
   if(!f.dest||f.dest===f.dir)return `<button type="button" tabindex="-1" data-edit="${f.id}">${T('choisir')}</button>`;
   const by=f.src==='modèle'?`<span class="by">${T('IA')}</span>`:f.src==='manuel'?`<span class="by">${T('vous')}</span>`:'';
-  return `<button type="button" tabindex="-1" class="${f.on?'to':'off'}" data-edit="${f.id}" title="${esc(T('{d} : changer la destination',{d:inRoot(f.dest)}))}">${place(f.dest)}</button>${by}`;
+  return `<button type="button" tabindex="-1" class="${f.on?'to':'off'}" data-edit="${f.id}" title="${esc(T('{d} : changer la destination',{d:inRoot(f.dest)}))}">${nick(f.dest)}</button>${by}`;
 }
 function rowHtml(i){
   const l=lines[i],style=`style="top:${i*ROW}px" id="r${i}" aria-rowindex="${i+1}"`;
@@ -371,6 +384,7 @@ function tally(){
   $('#apply').textContent=go.length?T('Déplacer {n}',{n:pl(go.length,'fichier')}):T('Déplacer');$('#apply').disabled=!go.length||!!busy;
   $('#undo').hidden=!lastUndo||!!busy;
   const where=$('#where');where.hidden=!!refused||!Object.keys(libraries).length||!!lastUndo&&!go.length;where.disabled=!!busy;where.value=settings.useLibraries?'1':'';
+  document.querySelectorAll('[data-mine]').forEach(b=>b.disabled=!!busy);
   const a=$('#all');a.style.visibility=all===null?'hidden':'';a.setAttribute('aria-checked',all||'false');
 }
 // ---------- étiquette : décrit le dossier, ou le fichier choisi, ou demande où le ranger ----------
@@ -430,13 +444,14 @@ function show(i,center){
 }
 function setDest(list,dest,src='manuel'){for(const f of list)if(movable(f)){f.dest=dest;f.src=src;f.on=!!dest&&dest!==f.dir}changed()}
 function toggle(list,on){for(const f of list)if(movable(f)&&f.dest&&f.dest!==f.dir)f.on=on;changed()}
+const DEEP=4;
 function checkFolder(v){
   v=v.trim().replace(/\\/g,'/');
-  const own=Object.keys(libraries).find(l=>fold(v+'/').startsWith(fold(inRoot(l)+'/'))); // « Votre dossier Images/Voyages »
+  const own=Object.keys(bases).find(l=>fold(v+'/').startsWith(fold(inRoot(l)+'/'))); // « Votre dossier Images/Voyages »
   if(own){const rest=v.slice(inRoot(own).length+1);if(!rest)return [own,''];const [d,err]=checkFolder(rest);return [err?'':own+'/'+d,err]}
   const clean=v.split('/').map(p=>p.trim()).filter(Boolean);
   if(!clean.length)return ['',T('Écrivez un nom de dossier.')];
-  if(clean.length>2)return ['',T('Deux niveaux au maximum, par exemple Cours/Réseaux.')];
+  if(clean.length>DEEP)return ['',T('Quatre niveaux au maximum, par exemple Cours/Réseaux.')];
   if(clean.some(p=>/[<>:"|?*\u0000-\u001f]/.test(p)))return ['',T('Ces caractères sont interdits : < > : " | ? *')];
   if(clean.some(p=>p.startsWith('.')||p.endsWith('.')))return ['',T('Un nom de dossier ne commence ni ne finit par un point.')];
   if(clean.some(p=>p.length>40))return ['',T('40 caractères au maximum par dossier.')];
@@ -446,8 +461,8 @@ function checkFolder(v){
 function editDest(list){
   list=list.filter(movable);if(!list.length)return;
   if(list.length===1&&!picked.has(list[0].id)){picked=new Set([list[0].id]);anchor=list[0].id;refresh(true);stage.redraw()}
-  const count=new Map(folders.map(d=>[d,0]));for(const f of files)if(goes(f))count.set(f.dest,(count.get(f.dest)||0)+1);
-  const known=[...count.keys()].filter(Boolean).sort((a,b)=>count.get(b)-count.get(a)||collator.compare(a,b)),same=new Set(list.map(f=>f.dest)).size===1?list[0].dest:'';
+  const uses=new Map(folders.map(d=>[d,0]));for(const f of files)if(goes(f))uses.set(f.dest,(uses.get(f.dest)||0)+1);
+  const choices=[...uses.keys()].filter(Boolean).sort((a,b)=>uses.get(b)-uses.get(a)||collator.compare(a,b)),same=new Set(list.map(f=>f.dest)).size===1?list[0].dest:'';
   picking=list;$('#labels').classList.add('choose');
   const el=$('#card');
   el.innerHTML=`<h3>${list.length>1?T('Où ranger ces {n} fichiers ?',{n:n0(list.length)}):T('Où ranger {n} ?',{n:reveal(list[0].name)})}</h3>
@@ -458,7 +473,7 @@ function editDest(list){
   // Un dossier dont le nom se lit en entier au sol n'est pas répété ici, sauf si on cherche.
   const input=$('#nd');let typed=false;
   offer=()=>{const q=fold(input.value.trim()),floor=new Set([...document.querySelectorAll('#labels [data-group]')].filter(b=>b.scrollWidth<=b.clientWidth).map(b=>b.dataset.group));
-    $('#nd-list').innerHTML=known.filter(k=>typed&&q?fold(inRoot(k)).includes(q):!floor.has(k)).slice(0,60).map(k=>`<button type="button" data-d="${esc(k)}">${place(k)}</button>`).join('')};
+    $('#nd-list').innerHTML=choices.filter(k=>typed&&q?fold(inRoot(k)).includes(q):!floor.has(k)).slice(0,60).map(k=>`<button type="button" data-d="${esc(k)}" title="${esc(inRoot(k))}">${nick(k)}</button>`).join('')};
   input.oninput=()=>{typed=true;$('#nd-err').textContent='';offer()};
   $('#nd-form').onsubmit=e=>{e.preventDefault();const [d,err]=checkFolder(input.value);if(err){$('#nd-err').textContent=err;input.focus();return}choose(d)};
   face(true);offer();stage.lay();input.focus();input.select(); // la scène recule selon la hauteur de la liste
@@ -547,7 +562,7 @@ window.__scanDone=async p=>{
   const large=p.count>4000;if(large)scene.yield(2);
   let rows=p.files||[];
   for(let i=0;!p.files&&i<p.count;){const part=await api().rows(i);if(!part.length)break;rows=rows.concat(part);i+=part.length}
-  rootPath=p.root;settings.folder=p.root;hashes=p.hashes;folders=p.folders||[];libraries=p.libraries||{};refused=p.refused||'';
+  rootPath=p.root;settings.folder=p.root;hashes=p.hashes;folders=p.folders||[];libraries=p.libraries||{};setPiles(p.piles,p.bases);refused=p.refused||'';
   files=rows;for(const f of files){f.dest='';f.src='règle';f.on=false;f.moved=false}
   errors=p.errors.map(e=>({...e,size:0,cat:'',dest:'',date:'',dup:''}));
   files.slice().sort((a,b)=>collator.compare(a.name,b.name)).forEach((f,i)=>f.rank=i);files.sort((a,b)=>a.rank-b.rank);
@@ -629,12 +644,89 @@ async function setSource(source){
 $('#where').onchange=async e=>{settings.useLibraries=!!e.target.value;
   await api().set_settings(null,null,null,null,null,null,settings.useLibraries);requestPlan()};
 
+// ---------- mes dossiers ----------
+// Un arbre écrit une fois : à chaque analyse, les fichiers dont le nom correspond y sont proposés.
+let draft=null; // refermé avec Échap : on retrouve ce qu'on écrivait
+function treeOf(mine){
+  const rows=[],at=new Map();
+  for(const m of mine){const parts=m.path.split('/');
+    parts.forEach((name,level)=>{const key=m.in+'/'+parts.slice(0,level+1).join('/');if(at.has(key))return;
+      const up=at.get(m.in+'/'+parts.slice(0,level).join('/')),row={in:m.in,level,name,words:''};
+      let i=up?rows.indexOf(up)+1:rows.length;while(up&&i<rows.length&&rows[i].level>up.level)i++;
+      rows.splice(i,0,row);at.set(key,row)});
+    at.get(m.in+'/'+m.path).words=m.words}
+  return rows;
+}
+function myFolders(){
+  let rows=draft||treeOf(settings.mine||[]),seen=[],scanned=false,late=0,focused=0;draft=null;
+  const end=i=>{let j=i+1;while(j<rows.length&&rows[j].level>rows[i].level)j++;return j};
+  const paths=()=>{const up=[];let spot='';return rows.map(r=>{up.length=r.level;up[r.level]=r.name.trim();if(!r.level)spot=r.in;
+    return {in:spot,path:up.every(Boolean)?up.join('/'):'',words:r.words.trim()}})};
+  const box=()=>$('#shelves');
+  const draw=(focus,part='.name')=>{
+    box().innerHTML=rows.map((r,i)=>`<div class="shelf" style="--l:${r.level}" data-i="${i}">${r.level?'<i></i>':`<select aria-label="${T('Dans')}">${settings.spots.map(s=>`<option value="${s}" ${s===r.in?'selected':''}>${T(s)}</option>`).join('')}</select>`}
+      <input type="text" class="name" value="${esc(r.name)}" maxlength="40" spellcheck="false" autocomplete="off" aria-label="${T('Nom du dossier')}" placeholder="${esc(r.hint||(r.level?T('Nom de la matière, du projet…'):T('Nom du dossier')))}">
+      <input type="text" class="words" value="${esc(r.words)}" maxlength="300" spellcheck="false" autocomplete="off" aria-label="${T('Mots qui y mènent')}" placeholder="${T('autres mots, séparés par des virgules')}">
+      <output></output>
+      <button type="button" class="btn quiet" data-add ${r.level+1<DEEP?'':'disabled'} title="${T('Ajouter un sous-dossier')}" aria-label="${T('Ajouter un sous-dossier')}">+</button><button type="button" class="btn quiet" data-drop title="${T('Retirer de la liste')}" aria-label="${T('Retirer de la liste')}">×</button></div>`).join('');
+    if(focus!==undefined)box().children[Math.min(focus,rows.length-1)]?.querySelector(part).focus();
+    const none=!rows.length;$('#dialog .more').classList.toggle('first',none);$('#dialog .acts .go').disabled=none&&!(settings.mine||[]).length;
+    count();
+  };
+  const count=()=>{[...box().children].forEach((el,i)=>{const o=el.querySelector('output'),n=scanned&&seen[i]?seen[i].count:0;
+      if(o.textContent!==(n?n0(n):'')){o.textContent=n?n0(n):'';o.className=n?'some':''}o.title=n?pl(n,'fichier'):''});tell()};
+  // Une phrase dit ce que fait la ligne où l'on écrit : ce qu'elle reconnaît déjà, ou les fichiers qu'elle a trouvés.
+  const tell=()=>{const s=seen[focused],r=rows[focused],p=$('#shelf-told');if(!p)return;
+    p.hidden=!rows.length;p.innerHTML=!s||!r||!r.name.trim()?T('Entrée ajoute une ligne. Vous pouvez aussi coller une liste, un dossier par ligne.')
+      :s.count?T('{d} recevra {n} : {names}',{d:`<b>${esc(r.name)}</b>`,n:pl(s.count,'fichier'),names:s.names.map(x=>reveal(x)).join(', ')+(s.count>s.names.length?'…':'')})
+      :T('{d} reconnaît déjà {words}. Ajoutez les autres mots que contiennent vos fichiers.',{d:`<b>${esc(r.name)}</b>`,words:s.knows.map(k=>T('« {x} »',{x:esc(k)})).join(T(' et '))})};
+  const look=()=>{clearTimeout(late);late=setTimeout(async()=>{const mine=rows,r=await api().preview_folders(paths());if(mine!==rows||!box())return;seen=r.rows;scanned=r.scanned;count()},220)};
+  const insert=(i,...added)=>{rows.splice(i,0,...added);seen.splice(i,0,...added.map(()=>null))};
+  const child=i=>{const at=end(i);insert(at,{in:rows[i].in,level:rows[i].level+1,name:'',words:''});focused=at;draw(at);look()};
+  const start=r=>{const at=rows.length;insert(at,...r);focused=at;draw(at);look()};
+  const save=async()=>{
+    const list=paths(),err=$('#shelf-err'),bad=(i,text)=>{err.textContent=text;box().children[i].querySelector('.name').focus();return false};
+    for(let i=0;i<rows.length;i++){const r=rows[i],name=r.name.trim(),kept=name||r.words.trim()&&!r.hint||rows.slice(i+1,end(i)).some(x=>x.name.trim());
+      if(!kept)continue;if(!name)return bad(i,T('Donnez un nom à ce dossier.'));
+      if(/[\\/]/.test(name))return bad(i,T('Pour un sous-dossier, utilisez le bouton +.'));
+      const why=checkFolder(name)[1];if(why)return bad(i,why)}
+    const r=await api().save_folders(list.filter(x=>x.path));
+    if(r.error||r.errors.length){err.textContent=r.error||r.errors.join(' ; ');return false}
+    settings.mine=r.mine;if(root.dataset.state==='ready'){folders=r.folders;setPiles(r.piles,r.bases)}
+    say(r.made?T('{n} à votre disposition',{n:pl(r.made,'nouveau dossier','nouveaux dossiers')}):T('Vos dossiers sont enregistrés'));tab.joy();
+    if(root.dataset.state==='ready')requestPlan();
+  };
+  dialog(T('Mes dossiers'),`<p>${T('Faites vos dossiers une fois. À chaque analyse, les fichiers dont le nom correspond y sont envoyés, avec votre accord.')}</p>
+    <div id="shelves"></div><p class="told" id="shelf-told" aria-live="polite"></p>
+    <div class="more"><button type="button" class="btn" data-idea="studies">${T('Études')}<small>${T('Votre année, puis un dossier par matière')}</small></button><button type="button" class="btn" data-idea="backup">${T('Sauvegardes')}<small>${T('Les copies et exports de vos appareils')}</small></button><button type="button" class="btn" data-idea="">${T('Autre dossier')}<small>${T('Voyage, travail, maison : ce que vous voulez')}</small></button><span class="soft">${T("Retirer un dossier d'ici ne supprime rien sur l'ordinateur.")}</span></div>
+    <p class="err" id="shelf-err" role="alert"></p>`,
+    [[T('Annuler')],[(settings.mine||[]).length?T('Enregistrer'):T('Créer mes dossiers'),save,1]],
+    {wide:true,onCancel(){draft=rows},onOpen(d){
+      const b=box(),of=e=>+e.target.closest('.shelf').dataset.i;
+      b.oninput=e=>{const i=of(e),r=rows[i];if(e.target.matches('select'))r.in=e.target.value;else r[e.target.classList.contains('name')?'name':'words']=e.target.value;$('#shelf-err').textContent='';look()};
+      b.onfocusin=null;b.addEventListener('focusin',e=>{focused=of(e);tell()});
+      b.onclick=e=>{const t=e.target.closest('button');if(!t)return;const i=of(e);
+        if('add'in t.dataset)child(i);else{const n=end(i)-i;rows.splice(i,n);seen.splice(i,n);focused=Math.max(0,i-1);draw(rows.length?focused:undefined);look()}};
+      b.onkeydown=e=>{if(e.key!=='Enter'||!e.target.matches('input'))return;e.preventDefault();const i=of(e),r=rows[i];
+        if(!r.name.trim()){if(r.level){rows.splice(i,1);seen.splice(i,1);draw();look()}d.querySelector('.acts .go').focus();return}
+        const blank=rows.findIndex((x,j)=>j>i&&j<end(i)&&!x.name.trim()); // une ligne attend déjà : on y va
+        if(blank>0){box().children[blank].querySelector('.name').focus();return}
+        if(!r.level)return child(i);const at=end(i);insert(at,{in:r.in,level:r.level,name:'',words:''});focused=at;draw(at);look()};
+      b.onpaste=e=>{if(!e.target.matches('.name'))return;const names=e.clipboardData.getData('text').split(/\r?\n/).map(x=>x.replace(/^[\s•*–-]+/,'').trim().slice(0,40)).filter(Boolean);if(names.length<2)return;
+        e.preventDefault();const i=of(e),r=rows[i];r.name=names[0];const at=end(i);insert(at,...names.slice(1).map(name=>({in:r.in,level:r.level,name,words:''})));focused=at+names.length-2;draw(focused);look()};
+      d.querySelector('.more').onclick=e=>{const idea=e.target.closest('button')?.dataset.idea;if(idea===undefined)return;
+        start(idea==='studies'?[{in:'Documents',level:0,name:'',words:T('cours'),hint:T('Licence 2')},{in:'Documents',level:1,name:'',words:'',hint:T('Réseaux')}]
+          :idea==='backup'?[{in:'Documents',level:0,name:T('Sauvegardes'),words:T('sauvegarde, backup, bak')}]:[{in:'Documents',level:0,name:'',words:''}])};
+      draw(rows.length?0:undefined);if(!rows.length)d.querySelector('[data-idea=studies]').focus();look()}});
+}
+document.querySelectorAll('[data-mine]').forEach(b=>b.onclick=myFolders);
+
 // ---------- application ----------
 // Un dossier personnel est montré avec son vrai chemin : il peut être sur un autre disque, ou synchronisé.
 function whereIs(d,told){
-  const own=Object.keys(libraries).find(l=>d===l||d.startsWith(l+'/'));if(!own||told.has(own))return '';
+  const own=Object.keys(bases).find(l=>d===l||d.startsWith(l+'/'));if(!own||told.has(own))return '';
   told.add(own);
-  return `<br><span class="soft">${esc(libraries[own])}${/[\\/]OneDrive/i.test(libraries[own])?T(', envoyé en ligne par OneDrive'):''}</span>`;
+  return `<br><span class="soft">${esc(bases[own])}${/[\\/]OneDrive/i.test(bases[own])?T(', envoyé en ligne par OneDrive'):''}</span>`;
 }
 $('#apply').onclick=()=>{
   if(picking)choose();

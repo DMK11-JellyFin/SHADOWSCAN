@@ -62,6 +62,18 @@ The menu at the bottom of the window offers two ways to tidy:
 
 Existing folders are reused: if you already have a "Courses" folder, your coursework goes there.
 
+## My folders
+
+![The My folders window: Year 2 with one folder per class, and the number of files each one will get](docs/en/my-folders.png)
+
+**My folders** makes the folders you want in Documents, Pictures, Videos or Music, up to four levels deep: "Year 2" with one folder per class, "Backups", "Travel"… Type a name and press `Enter` for the next one, or paste a list of classes, one per line. SHADOWSCAN creates the folders, then suggests them on every scan.
+
+- A folder recognizes its own name and its initials: "Year 2" also finds `Y2`.
+- Add the words your files really contain: "ospf, vlan" for Networks. The window shows how many files each folder will get as you type.
+- A subject such as "classes" brings in the whole topic (homework, lectures, exams). The most precise folder wins, and a file that mentions two classes stays in the folder they share.
+- With the local AI, `lab_pointers_malloc.pdf` can find "C programming" even though no word matches.
+- A file already in one of these folders stays there, unless a folder inside it fits better. Removing a folder from the list deletes nothing.
+
 ## Copies
 
 Click **Duplicates** to see only those, then **Move to Recycle Bin**. Each copy is shown next to the file that stays, and you untick the ones you want to keep. For a single copy, select it and press `Delete`. If SHADOWSCAN picked the wrong original, choose another one with **Keep as the original**.
@@ -72,7 +84,7 @@ Just before that, the two files are compared byte by byte: if either has changed
 
 **Rules** are instant. The extension decides for photos, videos, music, archives and programs. For a document, one unmistakable word is enough: "invoice", "resume", "homework", "prescription"…
 
-**Local AI** adds an [Ollama](https://ollama.com) model for documents whose name takes some thought. It can't put a video in the wrong place, because it is never asked about videos. It chooses from a list of folders, and sees each name twice, in a different order. If the two answers differ, SHADOWSCAN keeps the rule.
+**Local AI** adds an [Ollama](https://ollama.com) model for documents whose name takes some thought. It can't put a video in the wrong place, because it is never asked about videos. It chooses from a list of folders, first the subject, then one of [your folders](#my-folders), and sees each name twice, in a different order. If the two answers differ, SHADOWSCAN keeps the rule.
 
 Recommended model: `lfm3:1.7b`, a 1.1 GB download, about 1.2 GB in memory, no graphics card needed.
 
@@ -128,6 +140,7 @@ With the mouse, click a file's destination in the list, then a folder on the flo
     src/scanner.py       inventory and SHA-256 fingerprints
     src/analyzer.py      duplicates and misleading names
     src/organizer.py     plan, local AI, moves, logs, undo
+    src/shelves.py       "My folders": which file belongs in which one
     src/trash.py         sends copies to the Recycle Bin
     src/reporter.py      CSV and JSON reports
     src/i18n.py          choice of language

@@ -230,7 +230,7 @@ def load_prefs() -> dict:
 
 # Réglages mémorisés d'une ouverture à l'autre, avec leur type attendu.
 _SETTINGS = {"url": str, "output": str, "folder": str, "model": str, "source": str, "hash": bool, "recursive": bool,
-             "libraries": bool, "display": int}
+             "libraries": bool, "display": int, "mine": list}
 
 
 def load_settings() -> dict:

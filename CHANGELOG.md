@@ -25,6 +25,8 @@
 - La couleur du système n'est plus reprise par défaut (Réglages).
 
 ### Destinations
+- « Mes dossiers » : on crée ses propres dossiers et sous-dossiers (« Licence 2 », un dossier par matière, « Sauvegardes »)
+  depuis l'application, et chacun reçoit les fichiers qui portent son nom, son abréviation ou les mots qu'on lui ajoute.
 - « Ranger dans vos dossiers Windows » : photos dans Images, vidéos dans Vidéos, musique dans Musique, documents par
   sujet dans Documents.
 - Les documents sont classés par sujet quand un mot ne laisse aucun doute (« facture », « CV », « TP3 »…).
@@ -33,6 +35,7 @@
 ### IA locale
 - Le modèle n'est plus consulté que pour les documents au nom ambigu. Il choisit dans une liste, et sa réponse n'est
   retenue que s'il la confirme une deuxième fois.
+- Avec « Mes dossiers », deux questions courtes plutôt qu'une longue : le sujet, puis lequel de vos dossiers.
 - Les modèles « cloud » d'Ollama sont refusés : ils répondent sur `localhost` mais envoient les noms sur Internet.
 - Avertissement si le modèle demande plus de mémoire qu'il n'en reste ; mémoire libérée une minute après usage.
 - `localhost` ne coûte plus deux secondes d'attente par requête sous Windows.

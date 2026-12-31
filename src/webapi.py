@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from src import __version__, blank_window, i18n, organizer, system, titlebar, titlebar_qt, trash
+from src import __version__, blank_window, i18n, organizer, shelves, system, titlebar, titlebar_qt, trash
 from src.analyzer import DECEPTIVE_REASONS, analyze_files, deceptive_kind
 from src.i18n import describe, mark, tr
 from src.reporter import write_reports
@@ -38,6 +38,7 @@ from src.system import (
 
 WEBUI = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)) / "src" / "webui"
 BUSY = mark("Une tâche est déjà en cours.")
+PREVIEW = 5000  # fichiers regardés pendant que l'on écrit ses dossiers
 NO_SCAN = mark("Analysez d'abord un dossier.")
 ROWS_PER_CALL = 4000
 
@@ -61,7 +62,7 @@ class RegistreApi:
     """
 
     def __init__(self, folder, output, calculate_hash=True, recursive=False, url=None, model="", source="rules",
-                 autoscan=False, libraries=False):
+                 autoscan=False, libraries=False, mine=()):
         self._folder = str(Path(folder).expanduser())
         self._output = str(Path(output).expanduser())
         self._calculate_hash = bool(calculate_hash)
@@ -71,6 +72,9 @@ class RegistreApi:
         self._autoscan = autoscan
         self._use_libraries = bool(libraries)
         self._libraries: dict[str, Path] = {}  # dossiers personnels utilisables depuis le dossier analysé
+        self._mine = shelves.clean(list(mine))  # « Mes dossiers »
+        self._shelves: shelves.Shelves | None = None  # les mêmes, vus depuis le dossier analysé
+        self._bases: dict[str, Path] = {}  # d'où partent les destinations « :Documents/… »
         self._window = None
         self._bar = titlebar  # module qui commande la fenêtre quand la page dessine la barre de titre
         self._handle = None  # ce qu'il lui faut pour la retrouver ; vide, la barre du système est restée
@@ -122,6 +126,7 @@ class RegistreApi:
                 "url": self._url, "recursive": self._recursive, "model": self._model, "source": self._source,
                 "useLibraries": self._use_libraries, "titlebar": self._bar.KIND if self._handle else "",
                 "autoscan": self._autoscan, "version": __version__, "places": known_folders(),
+                "mine": self._mine, "spots": LIBRARIES,
                 "prefs": load_prefs(), "system": detect_system(), "lang": i18n.language()}
 
     def window_command(self, name):
@@ -172,7 +177,7 @@ class RegistreApi:
     def _remember(self):
         save_settings(url=self._url, output=self._output, folder=self._folder, model=self._model,
                       source=self._source, hash=self._calculate_hash, recursive=self._recursive,
-                      libraries=self._use_libraries)
+                      libraries=self._use_libraries, mine=self._mine)
 
     def _pick_folder(self, start: str):
         if self._window is None:
@@ -220,8 +225,8 @@ class RegistreApi:
 
     def _scan_sync(self, root: Path, progress=False):
         self._root, self._dirs = Path(root).resolve(), {}
-        self._libraries = organizer.usable_libraries(
-            self._root, {f["label"]: f["path"] for f in known_folders(LIBRARIES)})
+        self._libraries = organizer.usable_libraries(self._root, self._known())
+        self._look_from_here()
         live = {"count": 0, "size": 0, "errors": 0, "last": 0.0}
 
         def flush(path, **extra):
@@ -250,6 +255,58 @@ class RegistreApi:
         self._analysis = analyze_files(self._records)
         return self._scan_payload(cancelled=self._scan_stop.is_set())
 
+    # --- « Mes dossiers » ---
+    def _look_from_here(self):
+        """Situe les dossiers de la personne par rapport au dossier analysé."""
+        self._shelves = shelves.Shelves(self._root, self._mine, self._known())
+        self._bases = {**self._shelves.bases, **self._libraries}
+        self._dirs = {}
+
+    @staticmethod
+    def _known() -> dict:
+        return {f["label"]: f["path"] for f in known_folders(LIBRARIES)}
+
+    def save_folders(self, folders):
+        """Retient les dossiers de la personne et crée ceux qui manquent. En retirer un ne supprime rien."""
+        if not self._acquire():
+            return _error(BUSY)
+        try:
+            self._mine, made, errors = shelves.create(shelves.clean(folders), self._known())
+            self._remember()
+            if self._root:
+                self._look_from_here()
+        finally:
+            self._busy = False
+        return {"mine": self._mine, "made": made, "errors": errors, "folders": self._folders() if self._root else [],
+                "bases": self._shown_bases(), "piles": self._piles()}
+
+    def preview_folders(self, folders):
+        """Pour chaque dossier en cours d'écriture : ce qu'il reconnaît seul, et les fichiers qu'il recevrait."""
+        valid = {i: item[0] for i, raw in enumerate(folders) if (item := shelves.clean([raw]))}
+        found: dict[str, list[str]] = {}
+        view = shelves.Shelves(self._root or Path.home(), list(valid.values()), self._known())
+        for rec in self._records[:PREVIEW] if self._root else ():
+            if (self._recursive or Path(rec["path"]).parent == self._root) and not organizer.is_suspect(rec["name"]):
+                dest = view.match(rec)
+                if dest:
+                    found.setdefault(dest, []).append(rec["name"])
+        out = []
+        for i, _raw in enumerate(folders):
+            if i not in valid:
+                out.append(None)
+                continue
+            names = found.get(view.dest_of(valid[i]), [])
+            out.append({"knows": shelves.automatic(valid[i]["path"].rpartition("/")[2]), "count": len(names),
+                        "names": names[:4]})
+        return {"rows": out, "scanned": self._root is not None}
+
+    def _piles(self) -> list[str]:
+        """Les dossiers de la personne, tels qu'on les nomme dans le plan : chacun a son propre tas au sol."""
+        return sorted(self._shelves.dests) if self._root else []
+
+    def _shown_bases(self) -> dict:
+        return {f":{label}": str(path) for label, path in self._bases.items()}
+
     def _own_folders(self) -> list[Path]:
         """Rapports et journaux de SHADOWSCAN : ni inventoriés, ni rangés."""
         return [Path(self._output), Path(self._output) / "journals", data_dir()]
@@ -258,7 +315,7 @@ class RegistreApi:
         folder = os.path.dirname(path)
         if folder not in self._dirs:
             self._dirs[folder] = ""
-            for prefix, base in (("", self._root), *((f":{label}", p) for label, p in self._libraries.items())):
+            for prefix, base in (("", self._root), *((f":{label}", p) for label, p in self._bases.items())):
                 try:
                     inner = Path(folder).relative_to(base).as_posix()
                 except ValueError:
@@ -291,15 +348,15 @@ class RegistreApi:
         return {"root": str(self._root), "files": files, "errors": errors, "hashes": hash_of,
                 "total": self._analysis["total_size"], "wasted": self._analysis["wasted_size"],
                 "folders": self._folders(), "libraries": {f":{k}": str(p) for k, p in self._libraries.items()},
-                "refused": organizer.is_protected_root(self._root),
-                "cancelled": cancelled}
+                "bases": self._shown_bases(), "piles": self._piles(), "cancelled": cancelled,
+                "refused": organizer.is_protected_root(self._root)}
 
     def _folders(self) -> list[str]:
-        """Dossiers où ranger : ceux du dossier analysé, puis les dossiers personnels et leurs sous-dossiers."""
-        out = organizer.existing_folders(self._root)
+        """Dossiers où ranger : ceux de la personne, ceux du dossier analysé, puis les dossiers personnels."""
+        out = [*self._shelves.present(), *organizer.existing_folders(self._root)]
         for label, path in self._libraries.items():
             out += [f":{label}", *(f":{label}/{d}" for d in organizer.existing_folders(path, 25) if "/" not in d)]
-        return out
+        return list(dict.fromkeys(out))
 
     def rows(self, start=0, count=ROWS_PER_CALL):
         """Lignes du dernier scan, par paquets."""
@@ -346,7 +403,7 @@ class RegistreApi:
         moves, warnings = organizer.build_plan(
             self._root, records, use_ai=(source == "llm"), model=model, base_url=self._url,
             stop_event=self._plan_stop, progress=on_progress,
-            libraries=self._libraries if self._use_libraries else None)
+            libraries=self._libraries if self._use_libraries else None, mine=self._shelves)
         # Un nom trompeur n'est jamais proposé au déplacement d'office :
         # la destination reste vide, à l'utilisateur de la choisir en connaissance de cause.
         plan = {}
@@ -398,8 +455,7 @@ class RegistreApi:
                 self._emit("__applyProgress", {"done": done, "total": total})
 
         journal_dir = Path(self._output).expanduser().resolve() / "journals"
-        result = organizer.apply_moves(self._root, todo, journal_dir, self._apply_stop, on_progress,
-                                       self._libraries)
+        result = organizer.apply_moves(self._root, todo, journal_dir, self._apply_stop, on_progress, self._bases)
         # L'inventaire suit les fichiers : un rapport exporté ensuite donne leur nouvelle place.
         changed = []
         for move in result["moves"]:
@@ -579,7 +635,7 @@ def launch_web(folder=None, output=None, calculate_hash=None, autoscan=False):
                       recursive=saved.get("recursive", False),
                       url=url if url and organizer.is_local_url(url) else None,
                       model=saved.get("model", ""), source=saved.get("source", "rules"), autoscan=autoscan,
-                      libraries=saved.get("libraries", False))
+                      libraries=saved.get("libraries", False), mine=saved.get("mine", ()))
     prefs = load_prefs()
     theme = prefs["theme"] if prefs["theme"] != "auto" else detect_system()["theme"]
     # Sous Linux, pywebview essaierait GTK d'abord ; c'est Qt que requirements-gui.txt installe et que nous testons.

@@ -73,12 +73,13 @@
   <div class="list" id="list" tabindex="0" role="grid" aria-multiselectable="true" aria-label="Fichiers"><div id="rows"></div></div>
   <footer class="foot">
     <p id="tally"></p>
-    <select id="where" aria-label="Où ranger les fichiers"><option value="">Ranger dans ce dossier</option><option value="1">Ranger dans vos dossiers Windows</option></select>
+    <div class="to"><select id="where" aria-label="Où ranger les fichiers"><option value="">Ranger dans ce dossier</option><option value="1">Ranger dans vos dossiers Windows</option></select><button class="btn" data-mine>Mes dossiers</button></div>
     <div class="acts"><button id="undo" class="btn" hidden>Tout remettre en place</button><button id="apply" class="btn go cast"></button></div>
   </footer>
 </main>
 
 <header class="top">
+  <button class="btn quiet" id="mine-top" data-mine>Mes dossiers</button>
   <button id="history" class="btn quiet">Historique</button>
   <button id="export" class="btn quiet">Exporter</button>
   <button id="settings" class="btn quiet">Réglages</button>

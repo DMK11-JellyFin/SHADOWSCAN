@@ -249,7 +249,9 @@ body:has([data-win=close]:hover) .eye{fill:#fff;scale:1 1.35}
 /* --- pied --- */
 .foot{padding:12px 20px 30px;border-top:2px solid var(--rule)}
 .foot p{margin-bottom:10px}
-.foot #where{width:100%;margin-bottom:12px}
+.foot .to{display:flex;gap:10px;margin-bottom:12px}
+.foot #where{flex:1}
+html:not([data-state=empty]) #mine-top{display:none}
 .foot .acts{display:flex;gap:18px}
 #apply{flex:1;font:400 17px/1.2 Titre,sans-serif;padding:13px 16px 15px;min-width:0;overflow:hidden;text-overflow:ellipsis}
 
@@ -273,6 +275,27 @@ dialog .pairs .check{margin:0;padding:9px 0;border-bottom:1px solid var(--line);
 dialog .pairs .check:last-child{border:0}
 dialog .pair{display:flex;gap:8px}
 dialog .pair input{flex:1}
+/* « Mes dossiers » : un arbre où chaque ligne est une étiquette posée dans le dossier du dessus. */
+dialog.wide{width:min(800px,calc(100vw - 60px))}
+.shelf{display:flex;align-items:center;gap:8px;padding:4px 0 4px calc(var(--l)*26px);position:relative}
+.shelf[style*="--l:0"]:not(:first-child){margin-top:12px}
+.shelf select{width:126px;flex:none}
+.shelf input[type=text]{flex:1 1 0;width:0}
+.shelf .name{font-weight:700}
+.shelf[style*="--l:0"] .name{font:400 16px/1.3 Titre,sans-serif}
+.shelf i{flex:none;width:16px;height:20px;margin:-20px -2px 0 8px;border:solid var(--edge);border-width:0 0 2px 2px}
+.shelf output{flex:none;min-width:30px;height:26px;line-height:26px;padding:0 7px;text-align:center;font-weight:700;color:var(--soft)}
+.shelf output.some{background:var(--on);color:var(--on-on);box-shadow:2px 2px 0 var(--s1),4px 4px 0 var(--s2);animation:land .3s cubic-bezier(.3,1.6,.5,1)}
+@keyframes land{from{translate:0 -7px}}
+.shelf .btn{flex:none;width:32px;height:34px;padding:0;font-size:18px;line-height:1}
+.told{background:var(--raised);padding:9px 12px;margin:14px 0 0;min-height:42px}
+dialog p.told{max-width:none}
+.more{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+.more small{display:none}
+.more.first{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 4px}
+.more.first .btn{height:auto;padding:14px 16px 16px;text-align:left;font:400 17px/1.25 Titre,sans-serif;white-space:normal}
+.more.first small{display:block;margin-top:6px;font:500 13.5px/1.4 Next,sans-serif;color:var(--soft)}
+.more.first .soft{display:none}
 dialog .err{color:var(--alert);min-height:1.45em;margin:6px 0 0}
 .home{vertical-align:-1.5px;margin-right:5px}
 .pick{display:flex;flex-direction:column;max-height:300px;overflow:auto;margin:10px -10px 0}

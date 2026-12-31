@@ -62,6 +62,18 @@ Le menu en bas de la fenêtre offre deux façons de ranger :
 
 Les dossiers qui existent déjà sont réutilisés : si vous avez un dossier « École », les cours y vont.
 
+## Mes dossiers
+
+![La fenêtre Mes dossiers : Licence 2, un dossier par matière, et le nombre de fichiers que chacun recevra](docs/dossiers.png)
+
+**Mes dossiers** crée les dossiers que vous voulez dans Documents, Images, Vidéos ou Musique, sur quatre niveaux au plus : « Licence 2 » avec un dossier par matière, « Sauvegardes », « Voyages »… Écrivez un nom et appuyez sur `Entrée` pour le suivant, ou collez la liste de vos matières, une par ligne. SHADOWSCAN crée les dossiers, puis les propose à chaque analyse.
+
+- Un dossier reconnaît son nom et son abréviation : « Licence 2 » trouve aussi `L2`, « Bases de données » trouve `BDD`.
+- Ajoutez les mots que contiennent vraiment vos fichiers : « ospf, vlan » pour Réseaux. La fenêtre montre à mesure combien de fichiers chaque dossier recevra.
+- Un sujet comme « cours » amène tout ce qui s'y rapporte (TP, TD, examens). Le dossier le plus précis l'emporte, et un fichier qui parle de deux matières reste dans leur dossier commun.
+- Avec l'IA locale, `TP_pointeurs_malloc.pdf` peut trouver « Langage C » alors qu'aucun mot ne correspond.
+- Un fichier déjà dans un de ces dossiers y reste, sauf si un dossier plus précis, à l'intérieur, lui convient mieux. Retirer un dossier de la liste ne supprime rien.
+
 ## Les copies
 
 Cliquez **Doublons** pour ne voir qu'eux, puis **Mettre à la Corbeille**. Chaque copie est présentée à côté du fichier qui reste, et vous décochez celles que vous voulez garder. Pour une seule copie, sélectionnez-la et appuyez sur `Suppr`. Si SHADOWSCAN a retenu le mauvais original, choisissez-en un autre avec **Garder comme original**.
@@ -72,7 +84,7 @@ Juste avant, les deux fichiers sont comparés octet par octet : si l'un a chang�
 
 **Règles** est instantané. L'extension décide pour les photos, les vidéos, la musique, les archives et les programmes. Pour un document, un mot sans ambiguïté suffit : « facture », « CV », « TP3 », « ordonnance »…
 
-**IA locale** ajoute un modèle [Ollama](https://ollama.com) pour les documents dont le nom demande réflexion. Il ne peut donc pas mettre une vidéo au mauvais endroit : on ne lui pose pas la question. Il choisit dans une liste de dossiers, et chaque nom lui est soumis deux fois, dans un ordre différent. Si les deux réponses diffèrent, SHADOWSCAN garde la règle.
+**IA locale** ajoute un modèle [Ollama](https://ollama.com) pour les documents dont le nom demande réflexion. Il ne peut donc pas mettre une vidéo au mauvais endroit : on ne lui pose pas la question. Il choisit dans une liste de dossiers, d'abord le sujet, puis l'un de [vos dossiers](#mes-dossiers), et chaque nom lui est soumis deux fois, dans un ordre différent. Si les deux réponses diffèrent, SHADOWSCAN garde la règle.
 
 Modèle conseillé : `lfm3:1.7b`, 1,1 Go à télécharger, environ 1,2 Go en mémoire, sans carte graphique.
 
@@ -128,6 +140,7 @@ Sans carte graphique utilisable, la liste prend la place et tout fonctionne. Si 
     src/scanner.py       inventaire et empreintes SHA-256
     src/analyzer.py      doublons et noms trompeurs
     src/organizer.py     plan, IA locale, déplacements, journaux, annulation
+    src/shelves.py       « Mes dossiers » : quel fichier va dans lequel
     src/trash.py         mise à la Corbeille des copies
     src/reporter.py      rapports CSV et JSON
     src/i18n.py          choix de la langue
