@@ -146,11 +146,15 @@ const stage=(()=>{
     if(root.dataset.state==='ready')scene.inset({left:18,right:$('#sheet').offsetWidth+14,top:at.top+Math.max(at.height,156)+6,bottom:innerHeight-$('#views').getBoundingClientRect().top+34});
     else scene.inset({left:20,right:20,top:58,bottom:innerHeight-Math.min(at.top,innerHeight-90)+16});
   }
+  const spot=l=>`left:${l.x.toFixed(1)}px;top:${l.y.toFixed(1)}px;max-width:${Math.max(0,l.w).toFixed(0)}px`;
+  let signs=new Map();
+  scene.onplace=list=>{for(const l of list){const b=signs.get(l.key);if(b)b.style.cssText=spot(l)}};
   scene.onlabels=(list,calm)=>{$('#labels').classList.toggle('calm',!!calm);$('#labels').innerHTML=list.filter(l=>l.w>=38).map(l=>
-    `<button type="button" tabindex="-1" data-group="${esc(l.key)}" style="left:${l.x.toFixed(1)}px;top:${l.y.toFixed(1)}px;max-width:${l.w.toFixed(0)}px" title="${esc(inRoot(l.key))}, ${pl(l.n,'fichier')}"><b>${nick(l.key,'')}</b> ${n0(l.n)}</button>`).join('');if(picking)offer()};
+    `<button type="button" tabindex="-1" data-group="${esc(l.key)}" style="${spot(l)}" title="${esc(inRoot(l.key))}, ${pl(l.n,'fichier')}"><b>${nick(l.key,'')}</b> ${n0(l.n)}</button>`).join('');signs=new Map([...$('#labels').children].map(b=>[b.dataset.group,b]));if(picking)offer()};
   // Les blocs de l'interface sont éclairés par la même lampe : leur ombre s'éloigne d'elle.
-  scene.onlight=(x,y)=>{for(const el of document.querySelectorAll('.cast,.hero,#headline,.top')){
-    const b=el.getBoundingClientRect();if(!b.width)continue;
+  // Tout mesurer, puis tout écrire : alterner obligerait la page à se recalculer pour chaque bloc.
+  scene.onlight=(x,y)=>{for(const [el,b] of [...document.querySelectorAll('.cast,.hero,#headline,.top')].map(el=>[el,el.getBoundingClientRect()])){
+    if(!b.width)continue;
     const dx=b.left+b.width/2-x,dy=b.top+b.height/2-y,d=Math.hypot(dx,dy)||1,k=Math.min(1,.35+d/700);
     el.style.setProperty('--dx',(dx/d*k).toFixed(2));el.style.setProperty('--dy',(dy/d*k).toFixed(2))}};
   if(!scene.ok&&!calm.matches)addEventListener('pointermove',e=>scene.onlight(e.clientX,e.clientY)); // sans scène, la lampe est la souris
@@ -165,8 +169,7 @@ const stage=(()=>{
   });
   canvas.addEventListener('pointerleave',()=>{hover=null;tip.hidden=true});
   const folderOf=it=>view==='after'?it.to:it.src;
-  canvas.addEventListener('click',()=>{if(!hover)return;if(picking&&view!=='dup'){const d=folderOf(hover);tip.hidden=true;hover=null;choose(d)}else goTo(hover.first)});
-  addEventListener('resize',()=>requestAnimationFrame(lay));
+  canvas.addEventListener('click',e=>{if(root.dataset.state==='empty')return surprise(scene.poke(e.clientX,e.clientY));if(!hover)return;if(picking&&view!=='dup'){const d=folderOf(hover);tip.hidden=true;hover=null;choose(d)}else goTo(hover.first)});
 
   return {
     update,lay,
@@ -174,7 +177,7 @@ const stage=(()=>{
     redraw(){view!==shown?update():mark()},
     look(f){scene.look(f?of.get(f.id):undefined)},
     theme(dark){scene.theme(dark)},
-    welcome(){scene.yield(0);shown='';hover=null;tip.hidden=true;lay();scene.word('SHADOW\nSCAN')},
+    welcome(){scene.yield(0);shown='';hover=null;tip.hidden=true;lay();scene.word(settings.cat?'CHADOW\nSCAN':'SHADOW\nSCAN')}, // le chat trouvé signe le titre
     scan(){shown='';hover=null;tip.hidden=true;$('#labels').innerHTML='';fed=0;lay();scene.spin(4)},
     // Le compte des fichiers s'écrit en volume, deux fois par seconde au plus.
     feed(n){const t=performance.now();if(t-fed<500)return;fed=t;scene.count(n0(n));scene.spin(3)},
@@ -201,8 +204,9 @@ window.__active=on=>root.toggleAttribute('data-asleep',!on);
 addEventListener('focus',()=>__active(true));addEventListener('blur',()=>{if(settings.titlebar!=='win32')__active(false)});
 let full=null;  // sous Linux, src/titlebar_qt.py dit si la fenêtre est agrandie : la taille ne suffit pas sous Wayland
 window.__full=on=>{full=on;fullSize()};
+const isFull=()=>full??(Math.abs(innerWidth-screen.availWidth)<4&&Math.abs(innerHeight-screen.availHeight)<4);
 function fullSize(){
-  const on=full??(Math.abs(innerWidth-screen.availWidth)<4&&Math.abs(innerHeight-screen.availHeight)<4),b=$('[data-win=maximize]');
+  const on=isFull(),b=$('[data-win=maximize]');
   root.toggleAttribute('data-full',on);b.title=on?T('Rétablir'):T('Agrandir');b.setAttribute('aria-label',b.title);
 }
 const windowCommand=name=>api()&&api().window_command(name==='maximize'&&'full'in root.dataset?'restore':name);
@@ -210,7 +214,14 @@ document.querySelectorAll('[data-win]').forEach(b=>b.onclick=()=>windowCommand(b
 // Un dialogue ouvert rend la page inerte ; les boutons de la fenêtre, eux, doivent toujours répondre.
 $('#dialog').addEventListener('pointerup',e=>{if(e.target!==$('#dialog'))return;
   for(const b of document.querySelectorAll('[data-win]')){const r=b.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom)windowCommand(b.dataset.win)}});
-addEventListener('resize',fullSize);fullSize();
+fullSize();
+// Pendant qu'on étire la fenêtre, la page ne fait que suivre ; le travail soigné attend la fin du geste.
+let stretching=0;
+addEventListener('resize',()=>{
+  clearTimeout(stretching);root.dataset.stretch='1';scene.stretch(true);stage.lay();
+  if(isFull()!=='full'in root.dataset)fullSize();
+  stretching=setTimeout(()=>{delete root.dataset.stretch;scene.stretch(false)},180);
+});
 // Sous Linux, la fenêtre n'a plus de cadre : la page dit quand on saisit la bande du haut ou un bord.
 function grips(){
   const strip=$('.drag'),rim=5,corner=14;let held=null;
@@ -322,23 +333,27 @@ function swap(el,html){
   el.innerHTML=html;
   if(had)(el.id!=='rows'&&same&&el.querySelector(same)||$('#list')).focus({preventScroll:true});
 }
+// Ce que la liste montre déjà : la dernière ligne écrite et la place prise par la barre de défilement.
+let written=[0,0];
+const bar=()=>$('#list').offsetWidth-$('#list').clientWidth,lowest=()=>Math.min(lines.length,Math.ceil(($('#list').scrollTop+$('#list').clientHeight)/ROW));
 function paint(){
   const el=$('#list'),rows=$('#rows');
   rows.style.height=lines.length*ROW+'px';
   el.setAttribute('aria-rowcount',lines.length);
-  $('#head').style.setProperty('--bar',el.offsetWidth-el.clientWidth+'px');
+  written=[lines.length,bar()];$('#head').style.setProperty('--bar',written[1]+'px');
   if(!lines.length){
     swap(rows,`<div class="row empty">${view==='dup'&&!$('#q').value&&!cat?(settings.hash?T('Aucun doublon : chaque fichier est unique.'):T('La recherche de doublons est désactivée dans les réglages.')):`${T('Aucun fichier ne correspond.')} <button type="button" class="btn link" data-clear>${T('Effacer les filtres')}</button>`}</div>`);
     return;
   }
-  const from=Math.max(0,Math.floor(el.scrollTop/ROW)-8),to=Math.min(lines.length,Math.ceil((el.scrollTop+el.clientHeight)/ROW)+8);
+  const from=Math.max(0,Math.floor(el.scrollTop/ROW)-8),to=Math.min(lines.length,lowest()+8);
+  written[0]=to;
   let html='';for(let i=from;i<to;i++)html+=rowHtml(i);
   swap(rows,html);
   if(cursor>=from&&cursor<to)el.setAttribute('aria-activedescendant','r'+cursor);else el.removeAttribute('aria-activedescendant');
 }
 let painting=0;
 $('#list').addEventListener('scroll',()=>{if(!painting)painting=requestAnimationFrame(()=>{painting=0;paint()})});
-new ResizeObserver(()=>paint()).observe($('#list'));
+new ResizeObserver(()=>{if(lowest()>written[0]||bar()!==written[1])paint()}).observe($('#list'));
 
 // ---------- rendu ----------
 function findings(){
@@ -783,11 +798,24 @@ function choosePlace(){
 }
 async function browse(){const p=api()&&await api().choose_folder();if(p)startScan(p)}
 function toEmpty(){
-  state('empty');$('#findings').innerHTML='';welcome();
+  quote=null;state('empty');$('#findings').innerHTML='';welcome();
   requestAnimationFrame(()=>{if(root.dataset.state==='empty')stage.welcome()});
 }
+// Le cache-cache de l'accueil (voir scene.js) : l'étiquette prête sa voix à la créature.
+let quote=null;
+const ask=()=>{$('#headline').textContent=quote?quote():T('Quel dossier mettre en ordre ?')};
+function surprise(what){
+  if(what==='found'||what==='tickle')tab.joy(700);
+  if(what==='home'){quote=null;ask();stage.welcome()}
+}
+scene.onplay=act=>{
+  if(root.dataset.state!=='empty')return;
+  if(act==='home')return surprise(act);
+  quote=act==='roar'?()=>T('Grrr !'):()=>T("Bon. Mon ombre m'a trahi.");ask();
+  if(act==='caught'){tab.joy(2400);settings.cat=true;scene.tame(true);if(api())api().adopt()}
+};
 function welcome(){
-  $('#headline').textContent=T('Quel dossier mettre en ordre ?');
+  ask();
   const places=settings.places.map(p=>({...p,label:T(p.label)})),last=settings.folder;
   if(last&&!places.some(p=>p.path.toLowerCase()===last.toLowerCase()))places.unshift({label:base(last),path:last});
   $('#places').innerHTML=places.map(p=>`<button type="button" class="cast" data-place="${esc(p.path)}"><b>${esc(p.label)}</b><span>${esc(p.path)}</span></button>`).join('')+
@@ -903,6 +931,7 @@ const target=l=>l.group||(picked.has(l.f.id)?[...picked].map(id=>byId.get(id)):[
 document.addEventListener('keydown',e=>{
   if($('#dialog').open)return;
   if(e.key==='F5'){e.preventDefault();if(root.dataset.state==='ready')startScan();return}
+  if(e.key==='Escape'&&quote&&root.dataset.state==='empty')return surprise('home');
   if(root.dataset.state!=='ready')return;
   const q=$('#q');
   if(e.target===q){if(e.key==='Escape'){q.value='';refresh();stage.redraw();$('#list').focus()}else if(e.key==='ArrowDown'||e.key==='Enter'){e.preventDefault();$('#list').focus();select(lines.findIndex(l=>l.f))}return}
@@ -927,6 +956,7 @@ async function boot(){
   settings=await api().initial();prefs=settings.prefs;system=settings.system;model=settings.model||'';
   if(settings.titlebar)root.dataset.titlebar=settings.titlebar;else delete root.dataset.titlebar;
   if(settings.titlebar==='qt')grips();
+  scene.tame(settings.cat);
   applyTheme();toEmpty();
   if(settings.autoscan)startScan();
   if(settings.source==='llm'){const r=await api().models();models=r.models;memory=r.memory||0;

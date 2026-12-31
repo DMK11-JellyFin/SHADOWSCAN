@@ -79,7 +79,8 @@ input::placeholder{color:var(--soft);opacity:1}
 /* --- barre de titre --- */
 /* La page la dessine elle-même : cette bande déplace la fenêtre (src/titlebar.py, src/titlebar_qt.py). */
 .drag{position:fixed;inset:0 0 auto;height:46px;pointer-events:none}
-[data-titlebar] .drag{app-region:drag}
+/* Étirée, la fenêtre redemande cette zone à chaque pas : on la retire le temps du geste, il devient deux fois plus léger. */
+[data-titlebar]:not([data-stretch]) .drag{app-region:drag}
 [data-titlebar] :is(.top button,#face){app-region:no-drag}
 .top{position:fixed;z-index:3;top:0;right:0;width:var(--panel);height:46px;display:flex;padding:0 14px 0 11px}
 .top .btn{padding-block:0}

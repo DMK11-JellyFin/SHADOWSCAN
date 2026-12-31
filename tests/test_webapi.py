@@ -222,6 +222,12 @@ class RegistreApiTest(unittest.TestCase):
         self.assertEqual(system.load_settings()["url"], "http://localhost:9999")
         self.assertEqual(webapi.load_prefs()["theme"], "light")
 
+    def test_the_creature_stays_once_found(self):
+        self.assertFalse(self.api.initial()["cat"])
+        self.api.adopt()
+        self.api.set_settings(recursive=True)  # enregistrer les réglages ne la fait pas repartir
+        self.assertTrue(RegistreApi(str(self.root), str(self.out)).initial()["cat"])
+
     def test_remote_ollama_url_is_refused_in_settings(self):
         self.assertIn("error", self.api.set_settings(url="http://127.exemple.com:11434"))
         self.assertEqual(self.api.initial()["url"], organizer.DEFAULT_URL)
