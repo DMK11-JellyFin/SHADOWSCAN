@@ -177,7 +177,7 @@ const stage=(()=>{
     redraw(){view!==shown?update():mark()},
     look(f){scene.look(f?of.get(f.id):undefined)},
     theme(dark){scene.theme(dark)},
-    welcome(){scene.yield(0);shown='';hover=null;tip.hidden=true;lay();scene.word('SHADOW\nSCAN')},
+    welcome(){scene.yield(0);shown='';hover=null;tip.hidden=true;lay();scene.word(settings.cat?'CHADOW\nSCAN':'SHADOW\nSCAN')}, // le chat trouvé signe le titre
     scan(){shown='';hover=null;tip.hidden=true;$('#labels').innerHTML='';fed=0;lay();scene.spin(4)},
     // Le compte des fichiers s'écrit en volume, deux fois par seconde au plus.
     feed(n){const t=performance.now();if(t-fed<500)return;fed=t;scene.count(n0(n));scene.spin(3)},
@@ -812,7 +812,7 @@ scene.onplay=act=>{
   if(root.dataset.state!=='empty')return;
   if(act==='home')return surprise(act);
   quote=act==='roar'?()=>T('Grrr !'):()=>T("Bon. Mon ombre m'a trahi.");ask();
-  if(act==='caught'){tab.joy(2400);scene.tame(true);if(api())api().adopt()}
+  if(act==='caught'){tab.joy(2400);settings.cat=true;scene.tame(true);if(api())api().adopt()}
 };
 function welcome(){
   ask();
