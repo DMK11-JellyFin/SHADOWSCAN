@@ -229,9 +229,9 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
       out.push(o)});
     return [out,gs];
   }
-  function tell(gs){
+  function tell(gs,calm){
     labels=gs.map(g=>{const [x,y]=screen(g.x+g.W/2,g.y-.18,0,goal);return {key:g.key,n:g.n,x,y,w:screen(g.x+g.room,g.y,0,goal)[0]-screen(g.x,g.y,0,goal)[0]}});
-    api.onlabels(labels);
+    api.onlabels(labels,calm);
   }
   // Écrit un mot avec des blocs : on le dessine en petit, puis on pose un bloc sur chaque pixel plein.
   const known=new Map(),pen=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
@@ -331,7 +331,7 @@ void main(){vec2 uv=gl_FragCoord.xy/uSize,n=uv*2.-1.,px=2.2/uSize;
     show(items,key,collate,bare,calm=false){
       again=c=>api.show(items,key,collate,bare,c);const first=mode!=='files';turn('files');
       const [out,gs]=arrange(items,key,collate);
-      settle(out,{hop:first?2.6:1.7,dur:first?1.1:.95,stagger:first?.6:.7,calm});tell(bare?[]:gs);
+      settle(out,{hop:first?2.6:1.7,dur:first?1.1:.95,stagger:first?.6:.7,calm});tell(bare?[]:gs,calm);
     },
     // lit : objets à garder debout (null : tous). picked : objets choisis.
     mark(litTest,pickTest){for(const t of tiles.values()){t.lit=!litTest||!t.item||litTest(t.item)?1:0;t.sel=!!(t.item&&pickTest&&pickTest(t.item))}wake()},

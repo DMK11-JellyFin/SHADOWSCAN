@@ -111,11 +111,11 @@ const stage=(()=>{
   // La partie de la fenêtre que l'interface laisse libre.
   function lay(){
     const at=$('#hero').getBoundingClientRect();
-    if(root.dataset.state==='ready')scene.inset({left:18,right:$('#sheet').offsetWidth+14,top:at.bottom+6,bottom:innerHeight-$('#views').getBoundingClientRect().top+34});
+    if(root.dataset.state==='ready')scene.inset({left:18,right:$('#sheet').offsetWidth+14,top:at.top+Math.max(at.height,156)+6,bottom:innerHeight-$('#views').getBoundingClientRect().top+34});
     else scene.inset({left:20,right:20,top:58,bottom:innerHeight-Math.min(at.top,innerHeight-90)+16});
   }
-  scene.onlabels=list=>{$('#labels').innerHTML=list.filter(l=>l.w>=38).map(l=>
-    `<button type="button" tabindex="-1" data-group="${esc(l.key)}" style="left:${l.x.toFixed(1)}px;top:${l.y.toFixed(1)}px;max-width:${l.w.toFixed(0)}px" title="${esc(inRoot(l.key))}, ${pl(l.n,'fichier')}"><b>${place(l.key)}</b> ${n0(l.n)}</button>`).join('')};
+  scene.onlabels=(list,calm)=>{$('#labels').classList.toggle('calm',!!calm);$('#labels').innerHTML=list.filter(l=>l.w>=38).map(l=>
+    `<button type="button" tabindex="-1" data-group="${esc(l.key)}" style="left:${l.x.toFixed(1)}px;top:${l.y.toFixed(1)}px;max-width:${l.w.toFixed(0)}px" title="${esc(inRoot(l.key))}, ${pl(l.n,'fichier')}"><b>${place(l.key)}</b> ${n0(l.n)}</button>`).join('');if(picking)offer()};
   // Les blocs de l'interface sont éclairés par la même lampe : leur ombre s'éloigne d'elle.
   scene.onlight=(x,y)=>{for(const el of document.querySelectorAll('.cast,.hero,#headline')){
     const b=el.getBoundingClientRect();if(!b.width)continue;
@@ -125,12 +125,14 @@ const stage=(()=>{
   canvas.addEventListener('pointermove',e=>{
     const it=root.dataset.state==='ready'?scene.pick(e.clientX,e.clientY):null;
     if(it!==hover){hover=it;canvas.style.cursor=it?'pointer':'';tip.hidden=!it;
-      if(it){const to=it.moves?` ira dans ${inRoot(it.first.dest)}`:'';
+      if(it&&picking)tip.textContent=folderOf(it)?`Ranger dans ${inRoot(folderOf(it))}`:'Laisser en place';
+      else if(it){const to=it.moves?` ira dans ${inRoot(it.first.dest)}`:'';
         tip.innerHTML=it.n>1?`${pl(it.n,'fichier')} dans ${esc(inRoot(view==='after'?it.to:it.src))}`:reveal(it.first.name)+esc(to)}}
     if(it){tip.style.left=Math.max(4,Math.min(e.clientX+16,innerWidth-tip.offsetWidth-8))+'px';tip.style.top=Math.min(e.clientY+20,innerHeight-40)+'px'}
   });
   canvas.addEventListener('pointerleave',()=>{hover=null;tip.hidden=true});
-  canvas.addEventListener('click',()=>{if(hover)goTo(hover.first)});
+  const folderOf=it=>view==='after'?it.to:it.src;
+  canvas.addEventListener('click',()=>{if(!hover)return;if(picking&&view!=='dup'){const d=folderOf(hover);tip.hidden=true;hover=null;choose(d)}else goTo(hover.first)});
   addEventListener('resize',()=>requestAnimationFrame(lay));
 
   return {
@@ -291,30 +293,34 @@ function tally(){
   const where=$('#where');where.hidden=!!refused||!Object.keys(libraries).length||!!lastUndo&&!go.length;where.disabled=!!busy;where.value=settings.useLibraries?'1':'';
   const a=$('#all');a.style.visibility=all===null?'hidden':'';a.setAttribute('aria-checked',all||'false');
 }
+// ---------- étiquette : décrit le dossier, ou le fichier choisi, ou demande où le ranger ----------
+// Elle reste au même endroit, sur la scène : la liste n'est jamais recouverte.
+let picking=null,offer=null; // fichiers dont on choisit le dossier ; offer() : tient à jour les dossiers proposés
+function face(on){$('#hero').classList.toggle('file',on);$('#about').hidden=on;$('#card').hidden=!on;stage.lay()}
 const CLOSE='<button type="button" class="btn quiet" data-close>Fermer</button>';
 function card(){
+  if(picking)return;
   const el=$('#card'),sel=[...picked].map(id=>byId.get(id)).filter(Boolean);
-  if(!sel.length){swap(el,'');el.hidden=true;return}
-  el.hidden=false;
+  if(!sel.length){swap(el,'');face(false);return}
   if(sel.length>1){
     const can=sel.filter(movable);
-    swap(el,CLOSE+`<h3>${pl(sel.length,'fichier sélectionné','fichiers sélectionnés')}, ${sz(sum(sel))}</h3><div class="acts" style="margin-top:10px">`+
-      (can.length?`<button type="button" class="btn" data-edit-many>Choisir leur destination</button><button type="button" class="btn" data-on-many="1">Cocher</button><button type="button" class="btn" data-on-many="">Décocher</button>`:'')+'</div>');
-    return;
+    swap(el,CLOSE+`<h3>${pl(sel.length,'fichier sélectionné','fichiers sélectionnés')}</h3><p>${sz(sum(sel))}</p>`+
+      (can.length?`<div class="acts"><button type="button" class="btn" data-edit-many>Choisir leur destination</button><button type="button" class="btn quiet" data-on-many="1">Cocher</button><button type="button" class="btn quiet" data-on-many="">Décocher</button></div>`:''));
+    face(true);return;
   }
   const f=sel[0],twins=f.dup?files.filter(o=>o.dup===f.dup&&o!==f):[];
   const why=f.err?'':f.lock?`Laissé en place : ${f.lock}.`:refused?'':f.moved&&(!f.dest||f.dest===f.dir)?'Déplacé pendant cette session.':
     f.bad&&!f.dest?"Jamais proposé d'office. Vérifiez d'où il vient avant de l'ouvrir.":!f.dest||f.dest===f.dir?'Déjà à sa place.':
-    f.src==='manuel'?`${inRoot(f.dest)}, choisi par vous.`:f.src==='modèle'?`${inRoot(f.dest)}, proposé par le modèle local d'après son nom.`:`${inRoot(f.dest)}, proposé d'après son type ou un mot de son nom.`;
-  swap(el,CLOSE+`<h3>${reveal(f.name)}</h3>${f.bad?`<p class="warn">${esc(f.why)}</p>`:''}<dl>`+
-    (f.err?`<dt>Problème</dt><dd>${esc(f.err)}</dd>`:`<dt>Fichier</dt><dd>${sz(f.size)}, modifié le ${day(f.date)}</dd>`)+
-    `<dt>Emplacement</dt><dd>${reveal(f.path)}</dd>`+
-    (why?`<dt>Destination</dt><dd>${esc(why)}</dd>`:'')+
-    (twins.length?`<dt>Même contenu que</dt><dd>${twins.slice(0,12).map(t=>`<button type="button" class="btn link" data-go="${t.id}">${reveal((t.dir?t.dir+'/':'')+t.name)}</button>`).join('<br>')}${twins.length>12?`<br>et ${pl(twins.length-12,'autre')}`:''}<br><span class="soft">SHA-256 ${esc(hashes[f.dup])}</span></dd>`:'')+
-    (f.cloud?'<dt>En ligne seulement</dt><dd>Non lu, pour ne pas le télécharger. Ses doublons ne sont pas recherchés.</dd>':'')+
-    `</dl><div class="acts">`+(movable(f)?`<button type="button" class="btn" data-edit="${f.id}">Choisir la destination</button>`:'')+
-    (f.dup&&!f.keep?`<button type="button" class="btn" data-keep="${f.id}">Garder celui-ci comme original</button>`:'')+
-    `<button type="button" class="btn" data-reveal="${f.id}">Afficher dans le dossier</button><button type="button" class="btn" data-copy="${f.id}">Copier le chemin</button></div>`);
+    `${f.on?'Ira dans':'Décoché, proposé dans'} <b>${place(f.dest)}</b>, ${f.src==='manuel'?'choisi par vous':f.src==='modèle'?"proposé par l'IA locale d'après son nom":"d'après son type ou un mot de son nom"}.`;
+  swap(el,CLOSE+`<h3>${reveal(f.name)}</h3>`+
+    `<p>${f.err?esc(f.err):`${sz(f.size)}, modifié le ${day(f.date)}`}</p><p class="path" title="${esc(f.path)}">\u200e${reveal(f.path)}</p>`+
+    (f.bad?`<p class="bad">${esc(f.why)}</p>`:'')+(why?`<p>${why}</p>`:'')+
+    (twins.length?`<p title="SHA-256 ${esc(hashes[f.dup])}">Même contenu que ${twins.slice(0,3).map(t=>`<button type="button" class="btn link" data-go="${t.id}">${reveal((t.dir?t.dir+'/':'')+t.name)}</button>`).join(', ')}${twins.length>3?` et ${pl(twins.length-3,'autre')}`:''}</p>`:'')+
+    (f.cloud?'<p>En ligne seulement : non lu, pour ne pas le télécharger.</p>':'')+
+    '<div class="acts">'+(movable(f)?`<button type="button" class="btn" data-edit="${f.id}">${f.dest&&f.dest!==f.dir?'Changer de destination':'Choisir une destination'}</button>`:'')+
+    (f.dup&&!f.keep?`<button type="button" class="btn quiet" data-keep="${f.id}">Garder comme original</button>`:'')+
+    `<button type="button" class="btn quiet" data-reveal="${f.id}">Afficher dans le dossier</button><button type="button" class="btn quiet" data-copy="${f.id}">Copier le chemin</button></div>`);
+  face(true);
 }
 // refresh() : tout ; refresh(true) : la sélection ou les coches ont changé, pas la composition des lignes.
 function refresh(light){
@@ -323,7 +329,7 @@ function refresh(light){
   paint();tally();card();
 }
 function changed(){refresh(true);stage.update()}
-function state(s){root.dataset.state=s}
+function state(s){root.dataset.state=s;if(s!=='ready'){picking=null;$('#labels').classList.remove('choose');face(false)}}
 function task(text,path,stop){
   $('#task').hidden=!text;if(!text)return;
   $('#task-text').textContent=text;$('#task-path').textContent=path?'\u200e'+path:'';
@@ -332,6 +338,7 @@ function task(text,path,stop){
 
 // ---------- actions sur les fichiers ----------
 function goTo(f){
+  picking=null;$('#labels').classList.remove('choose');
   if(!lines.some(l=>l.f===f)){$('#q').value='';cat='';only='';if(view==='dup'&&!f.dup)view='now';refresh()}
   const i=lines.findIndex(l=>l.f===f);if(i<0)return;
   picked=new Set([f.id]);cursor=i;anchor=f.id;show(i,true);refresh(true);stage.redraw();
@@ -354,22 +361,34 @@ function checkFolder(v){
   if(clean.some(p=>p.length>40))return ['','40 caractères au maximum par dossier.'];
   return [clean.join('/'),''];
 }
+// Choisir un dossier : on le désigne au sol, ou on écrit son nom dans l'étiquette.
 function editDest(list){
   list=list.filter(movable);if(!list.length)return;
+  if(list.length===1&&!picked.has(list[0].id)){picked=new Set([list[0].id]);anchor=list[0].id;refresh(true);stage.redraw()}
   const count=new Map(folders.map(d=>[d,0]));for(const f of files)if(goes(f))count.set(f.dest,(count.get(f.dest)||0)+1);
-  const known=[...count.keys()].sort(collator.compare),same=new Set(list.map(f=>f.dest)).size===1?list[0].dest:'';
-  dialog(list.length>1?`Où ranger ces ${n0(list.length)} fichiers ?`:`Où ranger ${list[0].name} ?`,
-    `<label for="nd">Dossier</label><input type="text" id="nd" autofocus autocomplete="off" spellcheck="false" value="${esc(same?inRoot(same):'')}" placeholder="Cours/Réseaux"><p class="err" id="nd-err" role="alert"></p><div class="pick" id="nd-list"></div>`,
-    [['Laisser ici',()=>{for(const f of list){f.on=false;if(f.src==='manuel')f.dest=''}changed()}],['Annuler'],
-     ['Choisir ce dossier',()=>{const [d,err]=checkFolder($('#nd').value);if(err){$('#nd-err').textContent=err;$('#nd').focus();return false}setDest(list,d)},1]],
-    {onOpen(d,close){
-      const input=$('#nd');let typed=false;input.select();
-      const fill=()=>{const q=typed?fold(input.value.trim()):'';
-        $('#nd-list').innerHTML=known.filter(k=>fold(inRoot(k)).includes(q)).slice(0,80).map(k=>`<button type="button" data-d="${esc(k)}"><b>${place(k)}</b><span>${count.get(k)?pl(count.get(k),'fichier prévu','fichiers prévus'):'déjà là'}</span></button>`).join('')};
-      fill();input.oninput=()=>{typed=true;$('#nd-err').textContent='';fill()};
-      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();d.querySelector('.acts .go').click()}};
-      $('#nd-list').onclick=e=>{const b=e.target.closest('[data-d]');if(b){close();setDest(list,b.dataset.d)}};
-    }});
+  const known=[...count.keys()].filter(Boolean).sort((a,b)=>count.get(b)-count.get(a)||collator.compare(a,b)),same=new Set(list.map(f=>f.dest)).size===1?list[0].dest:'';
+  picking=list;$('#labels').classList.add('choose');
+  const el=$('#card');
+  el.innerHTML=`<h3>${list.length>1?`Où ranger ces ${n0(list.length)} fichiers ?`:`Où ranger ${reveal(list[0].name)} ?`}</h3>
+    <p id="nd-help">${scene.ok&&view!=='dup'?'Cliquez un dossier au sol, ou écrivez son nom.':'Écrivez le nom du dossier, ou choisissez-le.'}</p>
+    <form id="nd-form"><input type="text" id="nd" aria-label="Dossier" aria-describedby="nd-help nd-err" autocomplete="off" spellcheck="false" value="${esc(same?inRoot(same):'')}" placeholder="Cours/Réseaux"><button class="btn">Ranger ici</button></form>
+    <p class="bad" id="nd-err" role="alert"></p><div class="chips" id="nd-list"></div>
+    <div class="acts"><button type="button" class="btn quiet" data-stay>Laisser en place</button><button type="button" class="btn quiet" data-cancel>Annuler</button></div>`;
+  // Un dossier dont le nom se lit en entier au sol n'est pas répété ici, sauf si on cherche.
+  const input=$('#nd');let typed=false;
+  offer=()=>{const q=fold(input.value.trim()),floor=new Set([...document.querySelectorAll('#labels [data-group]')].filter(b=>b.scrollWidth<=b.clientWidth).map(b=>b.dataset.group));
+    $('#nd-list').innerHTML=known.filter(k=>typed&&q?fold(inRoot(k)).includes(q):!floor.has(k)).slice(0,60).map(k=>`<button type="button" data-d="${esc(k)}">${place(k)}</button>`).join('')};
+  input.oninput=()=>{typed=true;$('#nd-err').textContent='';offer()};
+  $('#nd-form').onsubmit=e=>{e.preventDefault();const [d,err]=checkFolder(input.value);if(err){$('#nd-err').textContent=err;input.focus();return}choose(d)};
+  face(true);offer();stage.lay();input.focus();input.select(); // la scène recule selon la hauteur de la liste
+}
+// Fin du choix. d : dossier ; '' : laisser en place ; undefined : ne rien changer.
+function choose(d){
+  const list=picking;picking=null;$('#labels').classList.remove('choose');if(!list)return;
+  if(d){setDest(list,d);const at=lines.findIndex(l=>l.f===list[0]);if(at>=0)show(at)} // la liste suit le fichier
+  else if(d===''){for(const f of list){f.on=false;if(f.src==='manuel')f.dest=''}changed()}
+  else card();
+  $('#list').focus({preventScroll:true});
 }
 const putAside=f=>{f.prior=f.prior||[f.dest,f.src,f.on];f.dest='Doublons';f.src='manuel';f.on=true};
 const bringBack=f=>{[f.dest,f.src,f.on]=f.prior||['','règle',false];f.prior=null};
@@ -454,7 +473,7 @@ window.__planDone=p=>{
   if(first&&calm.matches)view='after';
   refresh();stage.update();
   if(first&&!calm.matches)setTimeout(()=>{
-    if(busy||view!=='now'||picked.size||only||cat||$('#q').value||$('#list').scrollTop||$('#dialog').open||root.dataset.state!=='ready')return;
+    if(busy||view!=='now'||picked.size||picking||only||cat||$('#q').value||$('#list').scrollTop||$('#dialog').open||root.dataset.state!=='ready')return;
     view='after';refresh();stage.update()},1500);
   if(planSource==='llm'){const n=files.filter(f=>f.src==='modèle').length;say(p.cancelled?'Arrêté : les règles complètent le plan':n?`${pl(n,'document classé','documents classés')} par l'IA, les règles ont suffi pour le reste`:"Les règles ont suffi : aucun nom n'avait besoin de l'IA")}
   if(p.warnings&&p.warnings.length)dialog('À savoir',p.warnings.map(w=>`<p>${esc(w)}</p>`).join(''),[['Fermer']]);
@@ -496,6 +515,7 @@ function whereIs(d,told){
   return `<br><span class="soft">${esc(libraries[own])}${/[\\/]OneDrive/i.test(libraries[own])?', envoyé en ligne par OneDrive':''}</span>`;
 }
 $('#apply').onclick=()=>{
+  if(picking)choose();
   const go=chosen(),dirs=new Map(),told=new Set();for(const f of go){const d=dirs.get(f.dest)||[0,0];d[0]++;d[1]+=f.size;dirs.set(f.dest,d)}
   dialog(`Déplacer ${pl(go.length,'fichier')} ?`,`<table class="tableau counts">${[...dirs].sort((a,b)=>collator.compare(a[0],b[0])).map(([d,[n,s]])=>
     `<tr><td><b>${esc(inRoot(d))}</b>${folders.includes(d)?'':' <span class="plan">nouveau dossier</span>'}${whereIs(d,told)}</td><td>${pl(n,'fichier')}, ${sz(s)}</td></tr>`).join('')}</table>
@@ -613,6 +633,7 @@ $('#list').addEventListener('click',e=>{
 $('#list').addEventListener('dblclick',e=>{const row=e.target.closest('.row');if(row&&!e.target.closest('button')){const l=lines[+row.dataset.i];l&&l.f&&revealFile(l.f.path)}});
 function select(i,range,add){
   const l=lines[i];if(!l)return;
+  picking=null;$('#labels').classList.remove('choose');
   const from=range?lines.findIndex(x=>x.f&&x.f.id===anchor):-1; // le point de départ est un fichier, pas une ligne : la liste a pu changer
   if(from>=0){picked=new Set();for(let k=Math.min(i,from);k<=Math.max(i,from);k++)if(lines[k].f)picked.add(lines[k].f.id)}
   else{if(add&&l.f)picked.has(l.f.id)?picked.delete(l.f.id):picked.add(l.f.id);else picked=new Set(l.f?[l.f.id]:[]);anchor=l.f?l.f.id:-1}
@@ -623,6 +644,7 @@ $('#list').addEventListener('pointerover',e=>{const i=e.target.closest('.row')?.
 $('#list').addEventListener('pointerleave',()=>stage.look(null));
 $('#card').addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;const d=t.dataset,sel=[...picked].map(id=>byId.get(id));
+  if(picking){if(d.d)choose(d.d);else if('stay'in d)choose('');else if('cancel'in d)choose();return}
   if('close'in d){picked=new Set();refresh(true);stage.redraw();$('#list').focus()}
   else if(d.edit)editDest([byId.get(+d.edit)]);else if('editMany'in d)editDest(sel);else if('onMany'in d)toggle(sel,!!d.onMany);
   else if(d.keep)keepThis(byId.get(+d.keep));else if(d.reveal)revealFile(byId.get(+d.reveal).path);
@@ -633,6 +655,7 @@ $('#findings').addEventListener('click',e=>{const k=e.target.closest('button')?.
   cat='';cursor=-1;$('#list').scrollTop=0;refresh();stage.redraw()});
 $('#note').addEventListener('click',e=>{const d=e.target.closest('button')?.dataset;if(d&&'aside'in d)setAside(d.aside==='1')});
 $('#labels').addEventListener('click',e=>{const b=e.target.closest('[data-group]');if(!b)return;
+  if(picking){choose(b.dataset.group);return}
   if(sort.key!=='name'){sort={key:'name',down:false};refresh()}
   const i=lines.findIndex(l=>l.group&&(l.key===b.dataset.group||(b.dataset.group&&(l.key||'').startsWith(b.dataset.group+'/'))));if(i>=0){$('#list').scrollTop=i*ROW;cursor=i;paint()}});
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;only='';cursor=-1;$('#list').scrollTop=0;refresh();stage.redraw()});
@@ -654,6 +677,8 @@ document.addEventListener('keydown',e=>{
   if(root.dataset.state!=='ready')return;
   const q=$('#q');
   if(e.target===q){if(e.key==='Escape'){q.value='';refresh();stage.redraw();$('#list').focus()}else if(e.key==='ArrowDown'||e.key==='Enter'){e.preventDefault();$('#list').focus();select(lines.findIndex(l=>l.f))}return}
+  if(picking&&e.key==='Escape'){e.preventDefault();choose();return}
+  if(e.target.matches('input'))return; // on écrit un nom de dossier : « / » en fait partie
   if(e.key==='/'||(e.ctrlKey&&e.key.toLowerCase()==='f')){e.preventDefault();q.focus();q.select();return}
   if(e.key==='Escape'&&picked.size){picked=new Set();refresh(true);stage.redraw();return}
   if(e.target!==$('#list'))return;

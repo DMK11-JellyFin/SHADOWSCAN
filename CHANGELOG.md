@@ -9,6 +9,8 @@
   manque.
 - La scène se passe de bibliothèque externe, se met en veille quand elle ne sert pas et respecte le réglage « moins
   d'animations ». Sans carte graphique, la liste prend sa place.
+- Le détail d'un fichier s'affiche dans l'étiquette en haut à gauche, jamais par-dessus la liste. Pour changer sa
+  destination, on clique un dossier au sol ou on écrit son nom.
 - La liste n'est plus limitée à 3 000 lignes : essayée avec 60 000 fichiers.
 - Historique de tous les rangements, annulables même après avoir fermé l'application.
 - L'IA et les déplacements peuvent être arrêtés en cours de route.

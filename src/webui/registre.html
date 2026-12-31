@@ -16,6 +16,7 @@
 
 <section class="hero" id="hero" aria-label="Dossier">
   <h1 class="wordmark">SHADOW<br>SCAN</h1>
+  <div id="about">
   <div class="folder">
     <button id="place" aria-haspopup="dialog" title="Changer de dossier"><b id="place-name"></b><svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true"><path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
     <button id="scan" class="btn quiet" title="Relancer l'analyse (F5)">Relancer l'analyse</button>
@@ -23,6 +24,8 @@
   <h2 id="headline"></h2>
   <span id="place-path"></span>
   <div id="findings" class="findings"></div>
+  </div>
+  <aside id="card" aria-label="Fichier sélectionné" hidden></aside>
   <div class="places" id="places"></div>
   <p class="promise">Chaque fichier reçoit une proposition de destination. Vous vérifiez, puis vous déplacez.
     Rien n'est jamais supprimé, et tout rangement s'annule.</p>
@@ -59,7 +62,6 @@
     <span>Destination</span>
   </div>
   <div class="list" id="list" tabindex="0" role="grid" aria-multiselectable="true" aria-label="Fichiers"><div id="rows"></div></div>
-  <aside id="card" aria-label="Détail de la sélection" hidden></aside>
   <footer class="foot">
     <p id="tally"></p>
     <select id="where" aria-label="Où ranger les fichiers"><option value="">Ranger dans ce dossier</option><option value="1">Ranger dans vos dossiers Windows</option></select>

@@ -75,9 +75,11 @@ Sans carte graphique utilisable, la liste prend la place et tout fonctionne. Si 
 
 ![La même vue en thème clair](docs/clair.png)
 
-## Clavier
+## Clavier et souris
 
 `/` filtrer, `↑` `↓` parcourir, `Maj` étendre la sélection, `Espace` cocher, `Entrée` changer la destination, `Ctrl+A` tout sélectionner, `F5` relancer l'analyse.
+
+À la souris, cliquez la destination d'un fichier dans la liste, puis un dossier au sol. Vous pouvez aussi écrire le nom d'un nouveau dossier.
 
 ## Rapports et journaux
 
