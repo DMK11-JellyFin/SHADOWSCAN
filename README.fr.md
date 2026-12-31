@@ -51,7 +51,7 @@ S'il manque encore une bibliothèque, SHADOWSCAN la nomme et donne la commande q
 | Choisir la langue de cette ouverture | ajouter `--lang en` ou `--lang fr` |
 | Ancienne interface | `python main.py --gui` |
 
-Pour obtenir un logiciel autonome sous Windows, double-cliquez sur `build_exe.bat`. Le résultat est `dist\SHADOWSCAN.exe`. Il n'est pas signé : Windows SmartScreen ou un antivirus peut le signaler.
+Pour obtenir un logiciel autonome sous Windows, double-cliquez sur `build_exe.bat`. Le résultat est `SHADOWSCAN.exe`, dans le même dossier. Il n'est pas signé : Windows SmartScreen ou un antivirus peut le signaler.
 
 ## Où vont les fichiers
 

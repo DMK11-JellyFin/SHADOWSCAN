@@ -10,5 +10,6 @@ reports/*
 
 build/
 dist/
+/SHADOWSCAN.exe
 *.spec
 reports/

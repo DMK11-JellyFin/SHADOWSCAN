@@ -51,7 +51,7 @@ If a library is still missing, SHADOWSCAN names it and shows the command that in
 | Choose the language for this run | add `--lang en` or `--lang fr` |
 | Open the old interface | `python main.py --gui` |
 
-To get a standalone program on Windows, double-click `build_exe.bat`. The result is `dist\SHADOWSCAN.exe`. It isn't signed, so Windows SmartScreen or an antivirus may warn you about it.
+To get a standalone program on Windows, double-click `build_exe.bat`. The result is `SHADOWSCAN.exe`, in the same folder. It isn't signed, so Windows SmartScreen or an antivirus may warn you about it.
 
 ## Where files go
 
