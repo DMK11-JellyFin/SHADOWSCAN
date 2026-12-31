@@ -40,6 +40,8 @@
 ### Linux
 - S'il manque une bibliothèque du système, SHADOWSCAN la nomme et donne la commande qui l'installe, au lieu de s'arrêter
   sur une erreur de Python. Les README donnent l'installation pour Ubuntu, Debian et Fedora.
+- Avec certains pilotes graphiques, Qt laisse la fenêtre vide sans rien signaler. SHADOWSCAN s'en aperçoit, se rouvre
+  avec un autre réglage et le retient.
 - « Afficher dans le dossier » sélectionne le fichier dans Fichiers, Dolphin, Nemo…
 - Les rapports vont dans le vrai dossier de documents, même s'il s'appelle « Dokumente » ou « Documentos ».
 - Un chemin comme `/home/moi/Images` perdait sa première barre à l'affichage.

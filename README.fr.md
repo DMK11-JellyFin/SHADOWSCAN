@@ -135,6 +135,7 @@ Sans carte graphique utilisable, la liste prend la place et tout fonctionne. Si 
     src/system.py        dossiers personnels, thème, mémoire, réglages
     src/webapi.py        pont entre Python et la page
     src/titlebar*.py     barre de titre : Windows, puis Linux (Qt)
+    src/blank_window.py  rouvre une fenêtre laissée vide par le pilote graphique (Linux)
     src/webui/           page : HTML, CSS, JavaScript, polices
     src/webui/scene.js   la scène en trois dimensions (WebGL 2)
     src/gui.py           ancienne interface (CustomTkinter)

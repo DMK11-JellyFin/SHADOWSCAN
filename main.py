@@ -49,7 +49,7 @@ def main(argv=None) -> int:
         except ImportError as exc:
             from src.system import linux_install_command
             print(tr("Il manque le module Python « {name} ». Pour l'installer :", name=exc.name))
-            print("    " + (linux_install_command() if exc.name in ("tkinter", "_tkinter") else
+            print("    " + (linux_install_command(["tkinter"]) if exc.name in ("tkinter", "_tkinter") else
                             f"{sys.executable} -m pip install customtkinter"))
             return 1
         launch_gui(folder, args.output or str(data_dir() / "reports"), calculate_hash=not args.no_hash,

@@ -285,8 +285,10 @@ class LinuxLaunchTest(unittest.TestCase):
     def test_says_what_to_install(self):
         self.assertEqual(self.problem(":0"), "")
         self.assertIn("Aucun écran", self.problem())
-        self.assertIn("sudo apt install", self.problem(":0", ["libnss3.so"]))
-        self.assertIn("sudo dnf install", self.problem(":0", ["libnss3.so"], "dnf"))
+        absent = ["libnss3.so", "libGL.so.1", "libEGL.so.1"]
+        self.assertTrue(self.problem(":0", absent).endswith("sudo apt install libnss3 libgl1 libegl1"))
+        self.assertTrue(self.problem(":0", absent, "dnf").endswith("sudo dnf install nss libglvnd-glx libglvnd-egl"))
+        self.assertTrue(self.problem(":0", absent, "pacman").endswith("sudo pacman -S --needed nss libglvnd"))
         self.assertEqual(self.problem(":0", ["libnss3.so"], "inconnu").count("\n"), 0)
 
     def test_x11_libraries_are_not_required_on_wayland(self):

@@ -425,6 +425,7 @@ TEXTS = {
     "Installez-les avec :": "Install them with:",
     "commande « xdg-open » absente (paquet xdg-utils)": "the xdg-open command is missing (package xdg-utils)",
     "La fenêtre n'a pas pu s'ouvrir : {reason}": "The window couldn't open: {reason}",
+    "La fenêtre reste vide avec ce pilote graphique.": "The window stays blank with this graphics driver.",
     "L'ancienne interface reste disponible avec --gui.": "The classic interface is still available with --gui.",
     # ---------- ligne de commande ----------
     "Inventaire et rangement de fichiers, en local. Sans option d'interface : "

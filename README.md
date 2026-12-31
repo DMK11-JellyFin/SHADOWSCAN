@@ -135,6 +135,7 @@ With the mouse, click a file's destination in the list, then a folder on the flo
     src/system.py        personal folders, theme, memory, settings
     src/webapi.py        bridge between Python and the page
     src/titlebar*.py     title bar: Windows, then Linux (Qt)
+    src/blank_window.py  reopens a window left blank by the graphics driver (Linux)
     src/webui/           the page: HTML, CSS, JavaScript, fonts
     src/webui/scene.js   the three-dimensional scene (WebGL 2)
     src/gui.py           old interface (CustomTkinter)

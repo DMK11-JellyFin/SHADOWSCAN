@@ -230,7 +230,7 @@ def load_prefs() -> dict:
 
 # Réglages mémorisés d'une ouverture à l'autre, avec leur type attendu.
 _SETTINGS = {"url": str, "output": str, "folder": str, "model": str, "source": str, "hash": bool, "recursive": bool,
-             "libraries": bool}
+             "libraries": bool, "display": int}
 
 
 def load_settings() -> dict:
@@ -260,16 +260,33 @@ def save_settings(**values) -> None:
 
 
 # ---------- Linux : ce que pip n'installe pas ----------
-_LINUX_LIBRARIES = ("libnss3.so", "libasound.so.2", "libxkbfile.so.1")
-_X11_LIBRARIES = ("libxcb-cursor.so.0", "libxcb-icccm.so.4", "libxcb-keysyms.so.1", "libxkbcommon-x11.so.0")
-_LINUX_INSTALL = {
-    "apt": "sudo apt install python3-venv python3-tk alsa-utils libnss3 libxcb-cursor0 libxcb-icccm4 "
-           "libxcb-keysyms1 libxcb-shape0 libxkbcommon-x11-0 libxkbfile1",
-    "dnf": "sudo dnf install python3-tkinter alsa-lib nss xcb-util-cursor xcb-util-wm xcb-util-keysyms "
-           "libxkbcommon-x11 libxkbfile",
-    "pacman": "sudo pacman -S --needed tk alsa-lib nss xcb-util-cursor xcb-util-wm xcb-util-keysyms "
-              "libxkbcommon-x11 libxkbfile",
+_LINUX_PACKAGES = {  # ce que Qt charge : paquet pour apt, dnf et pacman
+    "libnss3.so": ("libnss3", "nss", "nss"),
+    "libasound.so.2": ("alsa-utils", "alsa-lib", "alsa-lib"),  # apt : le nom de la bibliothèque dépend de la version
+    "libxkbfile.so.1": ("libxkbfile1", "libxkbfile", "libxkbfile"),
+    "libdbus-1.so.3": ("libdbus-1-3", "dbus-libs", "dbus"),
+    "libGL.so.1": ("libgl1", "libglvnd-glx", "libglvnd"),
+    "libEGL.so.1": ("libegl1", "libglvnd-egl", "libglvnd"),
+    "libgbm.so.1": ("libgbm1", "mesa-libgbm", "mesa"),
+    "libXcomposite.so.1": ("libxcomposite1", "libXcomposite", "libxcomposite"),
+    "libXdamage.so.1": ("libxdamage1", "libXdamage", "libxdamage"),
+    "libXrandr.so.2": ("libxrandr2", "libXrandr", "libxrandr"),
+    "libXtst.so.6": ("libxtst6", "libXtst", "libxtst"),
+    "tkinter": ("python3-tk", "python3-tkinter", "tk"),
 }
+_X11_PACKAGES = {
+    "libX11-xcb.so.1": ("libx11-xcb1", "libX11-xcb", "libx11"),
+    "libxcb-cursor.so.0": ("libxcb-cursor0", "xcb-util-cursor", "xcb-util-cursor"),
+    "libxcb-icccm.so.4": ("libxcb-icccm4", "xcb-util-wm", "xcb-util-wm"),
+    "libxcb-keysyms.so.1": ("libxcb-keysyms1", "xcb-util-keysyms", "xcb-util-keysyms"),
+    "libxcb-shape.so.0": ("libxcb-shape0", "libxcb", "libxcb"),
+    "libxkbcommon-x11.so.0": ("libxkbcommon-x11-0", "libxkbcommon-x11", "libxkbcommon-x11"),
+}
+_WAYLAND_PACKAGES = {
+    "libwayland-cursor.so.0": ("libwayland-cursor0", "libwayland-cursor", "wayland"),
+    "libwayland-egl.so.1": ("libwayland-egl1", "libwayland-egl", "wayland"),
+}
+_LINUX_INSTALL = {"apt": "sudo apt install", "dnf": "sudo dnf install", "pacman": "sudo pacman -S --needed"}
 
 
 def missing_libraries() -> list[str]:
@@ -283,13 +300,17 @@ def missing_libraries() -> list[str]:
             return True
         return False
 
-    wanted = _LINUX_LIBRARIES if os.environ.get("WAYLAND_DISPLAY") else _LINUX_LIBRARIES + _X11_LIBRARIES
-    return [name for name in wanted if absent(name)]
+    screen = _WAYLAND_PACKAGES if os.environ.get("WAYLAND_DISPLAY") else _X11_PACKAGES
+    return [name for name in {**_LINUX_PACKAGES, **screen} if name != "tkinter" and absent(name)]
 
 
-def linux_install_command() -> str:
+def linux_install_command(names) -> str:
     """Commande qui installe ces bibliothèques sur ce système, ou une chaîne vide s'il nous est inconnu."""
-    return next((command for tool, command in _LINUX_INSTALL.items() if shutil.which(tool)), "")
+    known = {**_LINUX_PACKAGES, **_X11_PACKAGES, **_WAYLAND_PACKAGES}
+    for column, (tool, command) in enumerate(_LINUX_INSTALL.items()):
+        if shutil.which(tool):
+            return " ".join([command, *dict.fromkeys(known[name][column] for name in names)])
+    return ""
 
 
 # ---------- Explorateur ----------

@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from src import __version__, i18n, organizer, system, titlebar, titlebar_qt, trash
+from src import __version__, blank_window, i18n, organizer, system, titlebar, titlebar_qt, trash
 from src.analyzer import DECEPTIVE_REASONS, analyze_files, deceptive_kind
 from src.i18n import describe, mark, tr
 from src.reporter import write_reports
@@ -585,6 +585,14 @@ def launch_web(folder=None, output=None, calculate_hash=None, autoscan=False):
     # Sous Linux, pywebview essaierait GTK d'abord ; c'est Qt que requirements-gui.txt installe et que nous testons.
     qt = linux and any(importlib.util.find_spec(name) for name in ("PyQt6", "PySide6"))
     own_bar = qt or titlebar.SUPPORTED
+    display = blank_window.prepare(saved.get("display", 0)) if qt else 0
+    blank = False
+
+    def on_blank():
+        nonlocal blank
+        blank = True
+        window.native.close()
+
     window = webview.create_window("SHADOWSCAN", html=load_page(own_bar), js_api=api, width=1280, height=820,
                                    min_size=(900, 600), background_color="#efedf2" if theme == "light" else "#120b1c",
                                    frameless=qt, easy_drag=False)
@@ -594,6 +602,8 @@ def launch_web(folder=None, output=None, calculate_hash=None, autoscan=False):
 
         def before_show():
             api._handle = api._bar.install(window)
+            if qt:
+                blank_window.watch(window, on_blank)
 
         window.events.before_show += before_show
     icon = WEBUI.parent.parent / "assets" / "shadowscan.ico"
@@ -602,7 +612,15 @@ def launch_web(folder=None, output=None, calculate_hash=None, autoscan=False):
     except WebViewException as exc:
         if not linux:  # shadowscan_app.py consigne l'erreur, puis ouvre l'ancienne interface
             raise
-        print(tr("La fenêtre n'a pas pu s'ouvrir : {reason}", reason=exc), system.linux_install_command(), sep="\n")
+        print(tr("La fenêtre n'a pas pu s'ouvrir : {reason}", reason=exc))
+        return 1
+    if blank and display + 1 < len(blank_window.STEPS):
+        save_settings(display=display + 1)
+        blank_window.relaunch()
+    elif blank:
+        save_settings(display=0)
+        print(tr("La fenêtre reste vide avec ce pilote graphique."),
+              tr("L'ancienne interface reste disponible avec --gui."), sep="\n")
         return 1
     return 0
 
@@ -614,6 +632,6 @@ def _linux_problem() -> str:
     missing = system.missing_libraries()
     if not missing:
         return ""
-    command = system.linux_install_command()
+    command = system.linux_install_command(missing)
     lines = [tr("Il manque des bibliothèques du système : {names}", names=", ".join(missing))]
     return "\n".join([*lines, tr("Installez-les avec :"), f"    {command}"] if command else lines)
