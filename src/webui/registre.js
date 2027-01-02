@@ -862,6 +862,7 @@ function applyTheme(){
     root.style.setProperty('--on-go',contrast(text,'#21182f')>contrast(text,'#ffffff')?'#21182f':'#ffffff');
   }
   stage.theme(root.dataset.theme==='dark');
+  if(settings.titlebar==='qt')windowCommand(root.dataset.theme);
 }
 $('#theme').onclick=async()=>{prefs.theme={auto:'light',light:'dark',dark:'auto'}[prefs.theme];applyTheme();say($('#theme').title);if(api())prefs=await api().set_prefs(prefs.theme,prefs.system_accent)};
 async function setPrefs(theme,accent,spoken){
