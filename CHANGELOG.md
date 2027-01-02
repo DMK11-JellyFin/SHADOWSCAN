@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.0.2] — 2027-01-02
+
+- Sous Linux, une bande sombre ne borde plus la fenêtre pendant qu'on l'agrandit en thème clair. Le bord prend la couleur
+  de la page, et la suit quand on change de thème.
+
 ## [2.0.1] — 2026-12-31
 
 - La page suit la fenêtre quand on l'étire par un bord ou un coin. Pendant le geste, la scène est dessinée un peu moins

@@ -1,4 +1,5 @@
 """La barre de titre dessinée par la page : le vrai cadre de Windows doit rester intact."""
+import re
 import sys
 import tempfile
 import unittest
@@ -37,6 +38,12 @@ class PageTests(unittest.TestCase):
             api._bar = titlebar  # sous Windows, le vrai cadre s'en charge
             api.window_command("move")
             timer.assert_not_called()
+
+    def test_the_window_edge_has_the_colour_of_the_page(self):
+        css = (webapi.WEBUI / "registre.css").read_text(encoding="utf-8")
+        light, dark = re.findall(r"--floor:(#[0-9a-f]{6})", css)
+        self.assertEqual(titlebar_qt.FLOORS, {"light": light, "dark": dark})
+        self.assertLessEqual(set(titlebar_qt.FLOORS), titlebar_qt.COMMANDS)
 
     def test_every_button_has_its_command(self):
         page = (webapi.WEBUI / "registre.html").read_text(encoding="utf-8")

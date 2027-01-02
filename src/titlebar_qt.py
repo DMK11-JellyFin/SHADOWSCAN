@@ -12,7 +12,8 @@ KIND = "qt"
 _log = logging.getLogger(__name__)
 _SIDES = {"n": "TopEdge", "s": "BottomEdge", "w": "LeftEdge", "e": "RightEdge"}
 _EDGES = ("n", "s", "w", "e", "nw", "ne", "sw", "se")
-COMMANDS = {"minimize", "maximize", "restore", "close", "move", *(f"resize-{edge}" for edge in _EDGES)}
+FLOORS = {"light": "#efedf2", "dark": "#120b1c"}  # --floor dans registre.css
+COMMANDS = {"minimize", "maximize", "restore", "close", "move", *(f"resize-{edge}" for edge in _EDGES), *FLOORS}
 
 
 def command(bar, name: str) -> None:
@@ -35,7 +36,7 @@ def _keep_system_bar(window) -> None:
 def install(window):
     """Branche la barre sur une fenêtre pywebview, avant son affichage. None : la barre du système reste."""
     try:
-        from qtpy import QtCore, QtWidgets
+        from qtpy import QtCore, QtGui, QtWidgets
         native, view = window.native, window.native.webview
         qt = QtCore.Qt
 
@@ -56,6 +57,8 @@ def install(window):
                     native.showMaximized()
                 elif name == "restore":
                     native.showNormal()
+                elif name in FLOORS:  # au bord, tant que la page n'a pas rattrapé la fenêtre que l'on agrandit
+                    view.page().setBackgroundColor(QtGui.QColor(FLOORS[name]))
                 # Bouton déjà relâché : la fenêtre resterait collée au pointeur jusqu'au clic suivant.
                 elif QtWidgets.QApplication.mouseButtons() & qt.MouseButton.LeftButton:
                     if name == "move":

@@ -654,7 +654,8 @@ def launch_web(folder=None, output=None, calculate_hash=None, autoscan=False):
         window.native.close()
 
     window = webview.create_window("SHADOWSCAN", html=load_page(own_bar), js_api=api, width=1280, height=820,
-                                   min_size=(900, 600), background_color="#efedf2" if theme == "light" else "#120b1c",
+                                   min_size=(900, 600),
+                                   background_color=titlebar_qt.FLOORS["light" if theme == "light" else "dark"],
                                    frameless=qt, easy_drag=False)
     api._window = window
     if own_bar:
